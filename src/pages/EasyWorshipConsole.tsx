@@ -4168,14 +4168,14 @@ export function EasyWorshipConsole() {
               handleDropColumn('playlist');
             }
           }}
-          className={`w-full md:w-[270px] lg:w-[295px] xl:w-[325px] 2xl:w-[375px] shrink-0 gw-glass-panel rounded-xl flex flex-col min-h-[380px] md:min-h-0 md:h-full overflow-hidden transition-all ${
+          className={`w-full md:w-[264px] lg:w-[288px] xl:w-[314px] 2xl:w-[345px] shrink-0 gw-glass-panel rounded-xl flex flex-col min-h-[380px] md:min-h-0 md:h-full overflow-hidden transition-all ${
             isDropTarget ? 'ring-2 ring-violet-400' : ''
           }`}
         >
           {/* Playlist Header */}
-          <div className="px-3 pt-2.5 pb-2 border-b border-violet-400/15 space-y-2 shrink-0">
-            <div className="flex items-center justify-between gap-1.5 flex-nowrap min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
+          <div className="px-2.5 pt-2 pb-1.5 border-b border-violet-400/15 space-y-1.5 shrink-0">
+            <div className="flex items-center justify-between gap-1 flex-nowrap min-w-0">
+              <div className="flex items-center gap-1 min-w-0 overflow-hidden">
                 <button
                   type="button"
                   draggable
@@ -4188,31 +4188,31 @@ export function EasyWorshipConsole() {
                     setDragOverCol(null);
                   }}
                   title="Seret untuk memindahkan posisi panel Playlist"
-                  className="p-1 -ml-1 rounded-lg text-violet-300/60 hover:text-white hover:bg-violet-500/20 cursor-grab active:cursor-grabbing shrink-0"
+                  className="p-0.5 -ml-0.5 rounded-md text-violet-300/60 hover:text-white hover:bg-violet-500/20 cursor-grab active:cursor-grabbing shrink-0"
                 >
                   <GripVertical className="h-3.5 w-3.5" />
                 </button>
-                <div className="h-6.5 w-6.5 rounded-lg bg-gradient-to-br from-violet-500/35 to-indigo-600/35 border border-violet-400/35 flex items-center justify-center shrink-0">
+                <div className="h-6 w-6 rounded-md bg-gradient-to-br from-violet-500/35 to-indigo-600/35 border border-violet-400/35 flex items-center justify-center shrink-0">
                   <LayoutGrid className="h-3.5 w-3.5 text-violet-200" />
                 </div>
-                <span className="font-display font-bold text-[13px] text-white whitespace-nowrap">
+                <span className="font-display font-bold text-[12.5px] text-white whitespace-nowrap truncate">
                   Playlist
                 </span>
-                <span className="px-1.5 py-0.5 rounded-full bg-[#1C153A] border border-violet-400/25 text-[10.5px] font-mono font-semibold text-violet-200 tabular-nums shrink-0">
+                <span className="px-1.5 py-0.5 rounded-full bg-[#1C153A] border border-violet-400/25 text-[10px] leading-none font-mono font-semibold text-violet-200 tabular-nums shrink-0">
                   {playlist.length > 0 ? `${activePlaylistIdx + 1}/${playlist.length}` : '0/0'}
                 </span>
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-0.5 xl:gap-1 shrink-0">
                 {playlist.length > 0 && (
                   <button
                     type="button"
                     onClick={() => handleOpenPlaylistThemeStudio()}
-                    className="h-7 px-1.5 rounded-lg border border-amber-400/45 bg-amber-500/15 text-amber-100 hover:bg-amber-500/30 hover:text-white inline-flex items-center gap-1 text-[10.5px] font-semibold transition-colors whitespace-nowrap shrink-0"
+                    className="h-6 px-1.5 rounded-md border border-amber-400/45 bg-amber-500/15 text-amber-100 hover:bg-amber-500/30 hover:text-white inline-flex items-center gap-1 text-[10px] font-semibold transition-colors whitespace-nowrap shrink-0"
                     title="Atur tema berbeda untuk setiap lagu di Playlist tanpa drag jauh dan tanpa mengubah Tema Default"
                   >
                     <Palette className="h-3 w-3 shrink-0 text-amber-300" />
-                    <span>Tema</span>
+                    <span className="hidden lg:inline">Tema</span>
                   </button>
                 )}
                 <button
@@ -4226,22 +4226,22 @@ export function EasyWorshipConsole() {
                       return next;
                     });
                   }}
-                  className={`h-7 w-7 rounded-lg border inline-flex items-center justify-center transition-colors shrink-0 ${
+                  className={`h-6 w-6 rounded-md border inline-flex items-center justify-center transition-colors shrink-0 ${
                     scheduleDrawerOpen
                       ? 'bg-violet-600/40 border-violet-400/60 text-white'
                       : 'border-violet-400/20 bg-[#171132]/80 text-violet-200/80 hover:text-white hover:border-violet-400/45'
                   }`}
                   title="Muat Template / Jadwal Ibadah / Buat Manual / AI Liturgi"
                 >
-                  <FolderOpen className="h-3.5 w-3.5" />
+                  <FolderOpen className="h-3 w-3" />
                 </button>
                 <button
                   type="button"
                   onClick={() => void openSaveScheduleToServiceModal()}
-                  className="h-7 w-7 rounded-lg border border-violet-400/20 bg-[#171132]/80 text-violet-200/80 hover:text-white hover:border-violet-400/45 inline-flex items-center justify-center transition-colors shrink-0"
+                  className="h-6 w-6 rounded-md border border-violet-400/20 bg-[#171132]/80 text-violet-200/80 hover:text-white hover:border-violet-400/45 inline-flex items-center justify-center transition-colors shrink-0"
                   title="Simpan Playlist ke Jadwal Ibadah"
                 >
-                  <Save className="h-3.5 w-3.5" />
+                  <Save className="h-3 w-3" />
                 </button>
                 {playlist.length > 0 && (
                   <button
@@ -4250,10 +4250,10 @@ export function EasyWorshipConsole() {
                       void setPlaylistAndSync([]);
                       notify('Playlist dibersihkan.');
                     }}
-                    className="h-7 w-7 rounded-lg border border-violet-400/20 bg-[#171132]/80 text-violet-300/70 hover:text-rose-300 hover:border-rose-400/50 inline-flex items-center justify-center transition-colors shrink-0"
+                    className="h-6 w-6 rounded-md border border-violet-400/20 bg-[#171132]/80 text-violet-300/70 hover:text-rose-300 hover:border-rose-400/50 inline-flex items-center justify-center transition-colors shrink-0"
                     title="Kosongkan Playlist"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3 w-3" />
                   </button>
                 )}
               </div>
@@ -4262,19 +4262,19 @@ export function EasyWorshipConsole() {
             {/* Playlist Search Input + Import Dok Action */}
             <div className="flex items-center gap-1.5">
               <div className="relative flex-1 min-w-0">
-                <Search className="h-3.5 w-3.5 text-violet-300/65 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="h-3.5 w-3.5 text-violet-300/65 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <Input
                   value={playlistQuery}
                   onChange={(e) => setPlaylistQuery(e.target.value)}
                   placeholder="Cari lagu atau slide..."
-                  className="pl-8 pr-7 h-9 rounded-full text-xs bg-[#120D2A]/85 border-violet-400/20 text-violet-50 placeholder:text-violet-300/45"
+                  className="pl-8 pr-6 h-8 rounded-full text-[11.5px] bg-[#120D2A]/85 border-violet-400/20 text-violet-50 placeholder:text-violet-300/45"
                 />
                 {playlistQuery && (
                   <button
                     type="button"
                     onClick={() => setPlaylistQuery('')}
                     aria-label="Hapus pencarian playlist"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-violet-300/60 hover:text-white"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-violet-300/60 hover:text-white"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -4283,12 +4283,12 @@ export function EasyWorshipConsole() {
               <button
                 type="button"
                 onClick={() => setDocImportOpen(true)}
-                className="h-9 px-2.5 rounded-full border border-violet-400/35 bg-gradient-to-r from-violet-600/35 to-fuchsia-600/30 text-violet-100 hover:text-white hover:border-violet-300/65 hover:from-violet-600/50 hover:to-fuchsia-600/45 inline-flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer"
+                className="h-8 px-2.5 rounded-full border border-violet-400/35 bg-gradient-to-r from-violet-600/35 to-fuchsia-600/30 text-violet-100 hover:text-white hover:border-violet-300/65 hover:from-violet-600/50 hover:to-fuchsia-600/45 inline-flex items-center gap-1 text-[10.5px] font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer"
                 title="Import PDF, PowerPoint (PPTX), Word (DOCX/DOC), TXT/MD atau Gambar langsung menjadi Slide Proyektor"
               >
                 <FileUp className="h-3.5 w-3.5 shrink-0" />
-                <span className="sm:hidden xl:inline">Import Dok</span>
-                <span className="hidden sm:inline xl:hidden">Import</span>
+                <span className="sm:hidden 2xl:inline">Import Dok</span>
+                <span className="hidden sm:inline 2xl:hidden">Import</span>
               </button>
             </div>
 
@@ -5119,7 +5119,7 @@ export function EasyWorshipConsole() {
               {/* MODE GAMBAR: Height-Capped 16:9 Stage Preview Monitor leaving generous room for slide list */}
               {previewDisplayMode === 'image' && (
                 <div className="px-3 pt-2 pb-1.5 shrink-0 space-y-1.5 border-b border-white/[0.06] bg-[#0B0818]/45">
-                  <div className="h-[152px] lg:h-[172px] xl:h-[198px] 2xl:h-[240px] max-w-full aspect-video mx-auto rounded-lg overflow-hidden border border-white/[0.14] bg-black shadow-[0_6px_24px_rgba(6,3,22,0.65)] pointer-events-none select-none relative">
+                  <div className="h-[138px] lg:h-[156px] xl:h-[178px] 2xl:h-[218px] max-w-full aspect-video mx-auto rounded-lg overflow-hidden border border-white/[0.14] bg-black shadow-[0_6px_24px_rgba(6,3,22,0.65)] pointer-events-none select-none relative">
                     <SlideCanvas
                       slide={previewSlide}
                       peerSlides={previewState.item?.slides}
@@ -5421,7 +5421,7 @@ export function EasyWorshipConsole() {
             handleDropColumn('live');
           }
         }}
-        className={`w-full md:w-[320px] lg:w-[360px] xl:w-[420px] 2xl:w-[500px] shrink-0 flex flex-col gap-2 min-h-[380px] md:min-h-0 md:h-full md:overflow-y-auto pr-0.5 transition-all rounded-xl ${
+        className={`w-full md:w-[295px] lg:w-[330px] xl:w-[385px] 2xl:w-[455px] shrink-0 flex flex-col gap-1.5 min-h-[380px] md:min-h-0 md:h-full md:overflow-y-auto pr-0.5 transition-all rounded-xl ${
           isDropTarget ? 'ring-2 ring-violet-400' : ''
         }`}
       >
@@ -5660,7 +5660,7 @@ export function EasyWorshipConsole() {
                     handleDropRightWidget('display_info');
                   }
                 }}
-                className={`gw-glass-panel rounded-xl px-3 py-2 space-y-1.5 shrink-0 transition-all ${
+                className={`gw-glass-panel rounded-xl px-2.5 py-1.5 space-y-1 shrink-0 transition-all ${
                   isWidgetDrop ? 'ring-2 ring-violet-400' : ''
                 }`}
               >
@@ -5739,7 +5739,7 @@ export function EasyWorshipConsole() {
                   handleDropRightWidget('quick_tips');
                 }
               }}
-              className={`gw-glass-panel rounded-xl px-2.5 py-2 flex items-start gap-2 shrink-0 transition-all ${
+              className={`gw-glass-panel rounded-xl px-2.5 py-1.5 flex items-start gap-2 shrink-0 transition-all ${
                 isWidgetDrop ? 'ring-2 ring-violet-400' : ''
               }`}
             >
@@ -10920,7 +10920,7 @@ export function EasyWorshipConsole() {
       {draggingThemeId && (
         <div
           data-floating-theme-drop-dock="true"
-          className="fixed top-[94px] left-1/2 -translate-x-1/2 z-[70] w-[min(94vw,1120px)] rounded-2xl border border-amber-400/70 bg-[#120B2B]/95 backdrop-blur-xl shadow-[0_18px_50px_rgba(0,0,0,0.72)] p-3 space-y-2"
+          className="fixed top-[78px] left-1/2 -translate-x-1/2 z-[70] w-[min(94vw,1120px)] rounded-2xl border border-amber-400/70 bg-[#120B2B]/95 backdrop-blur-xl shadow-[0_18px_50px_rgba(0,0,0,0.72)] p-3 space-y-2"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">

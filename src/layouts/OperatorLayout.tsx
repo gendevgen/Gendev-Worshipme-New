@@ -286,23 +286,23 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
         />
       </div>
 
-      {/* TOP STUDIO HEADER (Sleek 2-Row Broadcast Console: 88px total height) */}
+      {/* TOP STUDIO HEADER (Compact 2-Row Broadcast Console: 71px total height) */}
       <header className="relative z-30 shrink-0 border-b border-white/[0.08] bg-[#090617]/95 backdrop-blur-xl">
         {/* Row 1: Brand Wordmark — Daily Scripture Banner — Alat Popover · Proyektor · Bantuan */}
-        <div className="h-[46px] px-3 sm:px-4 flex items-center justify-between gap-3 sm:gap-4 border-b border-white/[0.06]">
+        <div className="h-[38px] px-2.5 sm:px-3.5 flex items-center justify-between gap-2.5 sm:gap-3.5 border-b border-white/[0.06]">
           {/* Left: Brand Wordmark */}
           <button
             type="button"
             onClick={() => triggerConsoleAction('tab_console')}
             title={wsConnected ? 'Gendev Worship — Sinkronisasi Real-Time Aktif' : 'Gendev Worship — Mode Offline Lokal'}
-            className="flex items-center gap-2.5 text-left shrink-0 group cursor-pointer rounded-lg py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
+            className="flex items-center gap-2 text-left shrink-0 group cursor-pointer rounded-md py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
           >
-            <span className="h-7 w-7 rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 ring-1 ring-white/20 flex items-center justify-center transition-transform duration-150 group-hover:scale-[1.04]">
-              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-white" fill="currentColor" aria-hidden="true">
+            <span className="h-6 w-6 rounded-md bg-gradient-to-br from-violet-500 to-indigo-600 ring-1 ring-white/20 flex items-center justify-center transition-transform duration-150 group-hover:scale-[1.04]">
+              <svg viewBox="0 0 24 24" className="h-3 w-3 text-white" fill="currentColor" aria-hidden="true">
                 <path d="M10.5 2h3v6.5H20v3h-6.5V22h-3V11.5H4v-3h6.5V2z" />
               </svg>
             </span>
-            <span className="hidden lg:inline font-display text-[13.5px] font-semibold tracking-[-0.02em] text-white whitespace-nowrap">
+            <span className="hidden lg:inline font-display text-[12.5px] font-semibold tracking-[-0.02em] text-white whitespace-nowrap">
               Gendev Worship
             </span>
           </button>
@@ -325,17 +325,17 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                   : ' (Klik untuk meringkas Banner Ayat)'
                 : ' (Klik untuk kembali ke Beranda)'
             }`}
-            className={`group flex-1 min-w-0 max-w-4xl mx-auto h-8 px-3 sm:px-4 rounded-lg border flex items-center justify-center gap-2.5 overflow-hidden transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
+            className={`group flex-1 min-w-0 max-w-4xl mx-auto h-[26px] px-2.5 sm:px-3.5 rounded-md border flex items-center justify-center gap-2 overflow-hidden transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
               activePage === 'easyworship' && !consoleFlags.heroCollapsed
                 ? 'border-violet-400/35 bg-violet-500/12'
                 : 'border-white/[0.06] bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/[0.12]'
             }`}
           >
-            <span className="font-script text-[16px] sm:text-[18px] text-amber-50/90 truncate leading-none pt-0.5">
+            <span className="font-script text-[14.5px] sm:text-[16px] text-amber-50/90 truncate leading-none pt-0.5">
               {dailyBanner.verse.text}
             </span>
-            <span className="hidden sm:inline-block h-3 w-px bg-white/[0.16] shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline text-[10px] tracking-[0.16em] uppercase font-medium text-violet-200/70 group-hover:text-violet-100 whitespace-nowrap shrink-0">
+            <span className="hidden sm:inline-block h-2.5 w-px bg-white/[0.16] shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline text-[9.5px] tracking-[0.15em] uppercase font-medium text-violet-200/70 group-hover:text-violet-100 whitespace-nowrap shrink-0">
               {dailyBanner.verse.reference}
             </span>
             {activePage === 'easyworship' && (
@@ -375,7 +375,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                 aria-haspopup="menu"
                 aria-label="Menu Alat, Output Layar & Penyimpanan"
                 title="Alat Tambahan: YouTube, Gaya Teks, HDMI, Stage, Simpan & Muat Ulang"
-                className={`relative inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
+                className={`relative inline-flex items-center gap-1 h-[25px] px-2 rounded-md border text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
                   toolsMenuOpen || consoleFlags.ytOpen || consoleFlags.typoOpen
                     ? 'border-violet-400/40 bg-violet-500/20 text-white'
                     : 'border-white/[0.1] bg-white/[0.04] hover:bg-white/[0.09] text-slate-200'
@@ -596,16 +596,16 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                   ? 'Live Output (Proyektor): ON — Klik untuk matikan'
                   : 'Live Output (Proyektor): OFF — Klik untuk nyalakan ke Proyektor HDMI'
               }
-              className={`inline-flex items-center gap-2 h-7 px-3 rounded-lg text-[11.5px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+              className={`inline-flex items-center gap-1.5 h-[25px] px-2.5 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
                 projectorOpen
                   ? 'bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/40'
                   : 'bg-white/[0.06] hover:bg-white/[0.11] text-slate-200 border border-white/[0.1]'
               }`}
             >
-              <Tv2 className={`h-3.5 w-3.5 shrink-0 ${projectorOpen ? 'text-white' : 'text-slate-400'}`} />
+              <Tv2 className={`h-3 w-3 shrink-0 ${projectorOpen ? 'text-white' : 'text-slate-400'}`} />
               <span>Proyektor</span>
               <span
-                className={`font-mono text-[10px] tracking-wider uppercase ${
+                className={`font-mono text-[9.5px] tracking-wider uppercase ${
                   projectorOpen ? 'text-emerald-100' : 'text-slate-400'
                 }`}
               >
@@ -619,25 +619,25 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
               aria-current={activePage === 'help' ? 'page' : undefined}
               title="Panduan & Pintasan Keyboard"
               aria-label="Panduan & Pintasan Keyboard"
-              className={`inline-flex items-center justify-center h-7 w-7 rounded-lg whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
+              className={`inline-flex items-center justify-center h-[25px] w-[25px] rounded-md whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
                 activePage === 'help'
                   ? 'bg-violet-500/20 text-white'
                   : 'text-slate-400 hover:text-white hover:bg-white/[0.06]'
               }`}
             >
-              <HelpCircle className="h-[15px] w-[15px] shrink-0" />
+              <HelpCircle className="h-3.5 w-3.5 shrink-0" />
             </button>
           </div>
         </div>
 
-        {/* Row 2: Unified Worship Control Bar (Core Broadcast Overrides + Mode Aman + Calm Segmented Navigation) */}
+        {/* Row 2: Compact Worship Control Bar (Core Broadcast Overrides + Mode Aman + Calm Segmented Navigation) */}
         <div
           id="gw-top-workspace-tabs"
-          className="h-[42px] px-3 sm:px-4 bg-[#070411]/92 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar"
+          className="h-[34px] px-2.5 sm:px-3.5 bg-[#070411]/92 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar"
         >
           {/* Left: Core Live Broadcast Controls + Mode Aman */}
           <div className="flex items-center gap-1.5 2xl:gap-2 shrink-0">
-            <div className="inline-flex items-center gap-0.5 h-[30px] p-[2px] rounded-lg bg-white/[0.035] border border-white/[0.07]">
+            <div className="inline-flex items-center gap-0.5 h-[25px] p-[2px] rounded-md bg-white/[0.035] border border-white/[0.07]">
               {/* Split Logo Toggle + Edit Settings */}
               <div className="inline-flex items-center h-full">
                 <button
@@ -771,7 +771,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
 
             {/* Unified Mode Aman Ibadah Capsule (compact labels on laptop, full labels on 1536px+) */}
             <div
-              className={`inline-flex items-center h-[30px] rounded-lg p-[2px] gap-0.5 transition-all duration-150 shrink-0 ${
+              className={`inline-flex items-center h-[25px] rounded-md p-[2px] gap-0.5 transition-all duration-150 shrink-0 ${
                 safeLiveMode && !safeLiveGuardActive
                   ? 'bg-amber-500/14 border border-amber-400/45'
                   : safeLiveMode
@@ -893,7 +893,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
             <div
               role="tablist"
               aria-label="Panel Kerja Konsol"
-              className="inline-flex items-center gap-0.5 h-[30px] p-[2px] rounded-lg bg-white/[0.035] border border-white/[0.07] shrink-0"
+              className="inline-flex items-center gap-0.5 h-[25px] p-[2px] rounded-md bg-white/[0.035] border border-white/[0.07] shrink-0"
             >
               <button
                 type="button"
@@ -964,7 +964,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
             {/* Track 2: Secondary App Pages (right beside Stage HP) */}
             <nav
               aria-label="Navigasi Utama"
-              className="inline-flex items-center gap-0.5 h-[30px] p-[2px] rounded-lg bg-white/[0.035] border border-white/[0.07] shrink-0"
+              className="inline-flex items-center gap-0.5 h-[25px] p-[2px] rounded-md bg-white/[0.035] border border-white/[0.07] shrink-0"
             >
               {PRIMARY_NAV.map((item) => {
                 const Icon = item.icon;
@@ -998,9 +998,9 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                 onClick={() => triggerConsoleAction('reset_layout')}
                 title="Kembalikan susunan panel ke bawaan"
                 aria-label="Reset susunan panel"
-                className="inline-flex items-center justify-center h-[30px] w-[30px] rounded-lg border border-white/[0.1] bg-white/[0.04] text-slate-300 hover:text-white hover:bg-white/[0.09] shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
+                className="inline-flex items-center justify-center h-[25px] w-[25px] rounded-md border border-white/[0.1] bg-white/[0.04] text-slate-300 hover:text-white hover:bg-white/[0.09] shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-3 w-3" />
               </button>
             )}
           </div>
@@ -1012,29 +1012,29 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
         ref={mainRef}
         className={`relative z-10 flex-1 min-h-0 w-full mx-auto ${
           isFullConsole
-            ? 'px-2 sm:px-2.5 py-1.5 max-w-none flex flex-col overflow-y-auto md:overflow-hidden'
-            : 'overflow-y-auto p-4 md:p-6 max-w-[1440px]'
+            ? 'px-1.5 sm:px-2 py-1 max-w-none flex flex-col overflow-y-auto md:overflow-hidden'
+            : 'overflow-y-auto p-3 md:p-4 max-w-[1440px]'
         }`}
       >
         {children}
       </main>
 
-      {/* FOCUSED LIVE TRANSPORT BAR (no duplicate override buttons from Tier 2) */}
-      <footer className="relative z-30 h-[40px] shrink-0 px-3 sm:px-4 border-t border-white/[0.08] bg-[#090617]/96 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+      {/* FOCUSED COMPACT LIVE TRANSPORT BAR */}
+      <footer className="relative z-30 h-[32px] shrink-0 px-2.5 sm:px-3.5 border-t border-white/[0.08] bg-[#090617]/96 grid grid-cols-[1fr_auto_1fr] items-center gap-2.5">
         {/* Left: Active Item Context + Live Media Controls */}
         <div className="flex items-center gap-2 min-w-0">
-          <div className="flex items-center gap-2 min-w-0 max-w-[300px]">
+          <div className="flex items-center gap-1.5 min-w-0 max-w-[300px]">
             <span
-              className={`h-2 w-2 rounded-full shrink-0 ${
+              className={`h-1.5 w-1.5 rounded-full shrink-0 ${
                 liveState.item || liveState.activeMediaUrl
                   ? 'bg-emerald-400'
                   : 'bg-slate-600'
               }`}
               aria-hidden="true"
             />
-            <span className="text-[12px] font-medium text-slate-100 truncate">{activeItemTitle}</span>
+            <span className="text-[11px] font-medium text-slate-100 truncate">{activeItemTitle}</span>
             {activeSlideCount > 0 && !liveState.activeMediaUrl && (
-              <span className="text-[11px] font-mono text-slate-400 tabular-nums shrink-0">
+              <span className="text-[10px] font-mono text-slate-400 tabular-nums shrink-0">
                 {activeSlideIndex + 1}/{activeSlideCount}
               </span>
             )}
@@ -1080,26 +1080,26 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* Center: Clean Slide Transport Deck */}
-        <div className="inline-flex items-center gap-1 h-[30px] rounded-lg border border-white/[0.08] bg-white/[0.03] p-[2px] shrink-0">
+        <div className="inline-flex items-center gap-0.5 h-[24px] rounded-md border border-white/[0.08] bg-white/[0.03] p-[2px] shrink-0">
           <button
             type="button"
             onClick={() => {
               if (hasSyncedLiveItem || liveState.item) void prevLiveSlide();
               else prevPreviewSlide();
             }}
-            className="h-full px-2.5 rounded-[6px] text-[11px] font-medium text-slate-200 hover:text-white hover:bg-white/[0.07] inline-flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
+            className="h-full px-2 rounded-[4px] text-[10.5px] font-medium text-slate-200 hover:text-white hover:bg-white/[0.07] inline-flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
             title="Slide Sebelumnya (←)"
           >
-            <ChevronLeft className="h-3.5 w-3.5" />
+            <ChevronLeft className="h-3 w-3" />
             <span className="hidden sm:inline">Prev</span>
           </button>
           <button
             type="button"
             onClick={() => void takePreviewToLive()}
-            className="h-full px-3 rounded-[6px] text-[11px] font-semibold gw-btn-live inline-flex items-center gap-1.5 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/80"
+            className="h-full px-2.5 rounded-[4px] text-[10.5px] font-semibold gw-btn-live inline-flex items-center gap-1 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/80"
             title="Tayangkan Preview ke Live Output (F5)"
           >
-            <Send className="h-3 w-3" />
+            <Send className="h-2.5 w-2.5" />
             <span>Go Live</span>
           </button>
           <button
@@ -1108,20 +1108,20 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
               if (hasSyncedLiveItem || liveState.item) void nextLiveSlide();
               else nextPreviewSlide();
             }}
-            className="h-full px-2.5 rounded-[6px] text-[11px] font-medium text-slate-200 hover:text-white hover:bg-white/[0.07] inline-flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
+            className="h-full px-2 rounded-[4px] text-[10.5px] font-medium text-slate-200 hover:text-white hover:bg-white/[0.07] inline-flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
             title="Slide Berikutnya (→ / Spasi)"
           >
             <span className="hidden sm:inline">Next</span>
-            <ChevronRight className="h-3.5 w-3.5" />
+            <ChevronRight className="h-3 w-3" />
           </button>
         </div>
 
         {/* Right: Quiet Brand Signature */}
-        <div className="hidden md:flex items-center justify-end gap-2 min-w-0 text-[11px] text-slate-500">
-          <Heart className="h-3 w-3 text-violet-400/70 shrink-0" aria-hidden="true" />
+        <div className="hidden md:flex items-center justify-end gap-1.5 min-w-0 text-[10.5px] text-slate-500">
+          <Heart className="h-2.5 w-2.5 text-violet-400/70 shrink-0" aria-hidden="true" />
           <span className="truncate whitespace-nowrap">
             <span className="text-slate-300 font-medium">Gendev Worship</span>
-            <span className="mx-1.5 text-slate-600" aria-hidden="true">·</span>
+            <span className="mx-1 text-slate-600" aria-hidden="true">·</span>
             <span>Untuk Kemuliaan Tuhan</span>
           </span>
         </div>
