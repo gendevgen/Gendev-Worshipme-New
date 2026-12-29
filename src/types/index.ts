@@ -1,3 +1,5 @@
+import type { UiThemeId } from '../utils/uiThemes';
+
 export type AppPage =
   | 'easyworship'
   | 'dashboard'
@@ -855,7 +857,7 @@ export interface AppSettings {
   };
   logo?: LogoScreenConfig;
   appearance: {
-    theme: 'dark' | 'light';
+    theme: UiThemeId;
     accentColor: 'violet' | 'blue' | 'cyan';
     language: 'id' | 'en';
     compactSidebar: boolean;

@@ -16,6 +16,7 @@ import type {
   YouTubeVideoItem,
 } from '@/src/types';
 import { DEFAULT_TYPOGRAPHY, generateSlidesFromLyrics } from '@/src/utils/dynamicLyrics';
+import { applyUiThemeToDocument, DEFAULT_UI_THEME_ID, getSavedUiThemeId } from '@/src/utils/uiThemes';
 import {
   buildBibleThemePreviewGradient,
   DEFAULT_BIBLE_TYPOGRAPHY,
@@ -291,7 +292,7 @@ const DEFAULT_SETTINGS_CLIENT: AppSettings = {
     lowSpecMode: false,
   },
   appearance: {
-    theme: 'dark',
+    theme: getSavedUiThemeId() ?? DEFAULT_UI_THEME_ID,
     accentColor: 'violet',
     language: 'id',
     compactSidebar: false,
@@ -930,15 +931,12 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(timer);
   }, [stageState.countdownRunning, stageState.serviceTimerRunning]);
 
-  // Apply theme & low-spec mode classes to document root
+  // Apply software UI theme & low-spec mode classes (never alter projector or stage display windows)
   useEffect(() => {
-    const html = document.documentElement;
-    if (settings.appearance.theme === 'dark') {
-      html.classList.add('dark');
-    } else {
-      html.classList.remove('dark');
-    }
-  }, [settings.appearance.theme]);
+    const mode = getCurrentViewMode();
+    if (mode === 'projector' || mode === 'stage') return;
+    applyUiThemeToDocument(settings.appearance?.theme || DEFAULT_UI_THEME_ID, true);
+  }, [settings.appearance?.theme]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('gw-low-spec', Boolean(settings.general?.lowSpecMode));

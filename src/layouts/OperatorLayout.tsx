@@ -3,6 +3,7 @@ import {
   Bell,
   BookOpen,
   CalendarDays,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -21,6 +22,7 @@ import {
   Monitor,
   MonitorOff,
   Music2,
+  Palette,
   Pause,
   Play,
   RefreshCw,
@@ -55,13 +57,14 @@ import {
   type ConsoleWorkspaceTab,
 } from '@/src/utils/consoleCommandBridge';
 import { getOrRotateDailyBannerVerse } from '@/src/utils/dailyBannerVerse';
+import { applyUiThemeToDocument, resolveUiTheme, UI_THEMES, type UiThemeId } from '@/src/utils/uiThemes';
 import type { AppPage } from '@/src/types';
 
 const StudioToast = React.memo(function StudioToast() {
   const toastMessage = useToastMessage();
   if (!toastMessage) return null;
   return (
-    <div className="fixed bottom-16 right-4 z-[300] rounded-xl border border-violet-400/35 bg-[#171036]/96 px-4 py-2.5 text-xs font-medium text-white shadow-[0_10px_30px_rgba(8,4,28,0.85)]">
+    <div className="fixed bottom-16 right-4 z-[300] rounded-xl border border-[var(--gw-border)] bg-[var(--gw-popover-bg)] px-4 py-2.5 text-xs font-medium text-[var(--gw-text-strong)] shadow-[var(--gw-popover-shadow)]">
       {toastMessage}
     </div>
   );
@@ -116,6 +119,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
     pushPreviewStyleToLive,
     undoLive,
     settings,
+    updateSettings,
     notify,
     autoSaveEnabled,
     setAutoSaveEnabled,
@@ -124,6 +128,19 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
     lastSavedAt,
     wsConnected,
   } = useWorshipStore();
+
+  const activeUiTheme = resolveUiTheme(settings.appearance?.theme);
+  const handleSelectUiTheme = (themeId: UiThemeId) => {
+    const theme = applyUiThemeToDocument(themeId, true);
+    void updateSettings({
+      ...settings,
+      appearance: {
+        ...settings.appearance,
+        theme: theme.id,
+      },
+    });
+    notify(`Tema tampilan: ${theme.name}`);
+  };
 
   const isFullConsole = activePage === 'easyworship';
   const desktopMode = isTauriDesktop();
@@ -268,28 +285,37 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
     'Siap Tayang';
 
   return (
-    <div className="relative h-screen w-full overflow-hidden flex flex-col gw-cosmic-bg text-slate-100">
+    <div className="relative h-screen w-full overflow-hidden flex flex-col gw-cosmic-bg">
       {/* Subtle Top Atmospheric Worship Sky Layer */}
       <div className="pointer-events-none fixed inset-x-0 top-0 h-[310px] overflow-hidden z-0">
         <img
           src="/src/assets/images/bg_worship_light_rays_1795844114752.jpg"
           alt=""
           decoding="async"
-          className="w-full h-full object-cover object-center opacity-35 saturate-150 scale-105"
+          className="w-full h-full object-cover object-center saturate-150 scale-105 transition-opacity duration-200"
+          style={{ opacity: 'var(--gw-sky-opacity, 0.35)' }}
         />
         <div
           className="absolute inset-0"
           style={{
-            background:
-              'linear-gradient(180deg, rgba(16,8,44,0.42) 0%, rgba(15,8,40,0.72) 55%, #090617 100%)',
+            background: 'var(--gw-sky-overlay)',
           }}
         />
       </div>
 
-      {/* TOP STUDIO HEADER (Compact 2-Row Broadcast Console: 71px total height) */}
-      <header className="relative z-30 shrink-0 border-b border-white/[0.08] bg-[#090617]/95 backdrop-blur-xl">
+      {/* TOP STUDIO HEADER (Compact 2-Row Broadcast Console: 73px total height) */}
+      <header
+        className="relative z-30 shrink-0 border-b backdrop-blur-xl"
+        style={{
+          backgroundColor: 'var(--gw-header-bg)',
+          borderColor: 'var(--gw-border-soft)',
+        }}
+      >
         {/* Row 1: Brand Wordmark — Daily Scripture Banner — Alat Popover · Proyektor · Bantuan */}
-        <div className="h-[38px] px-2.5 sm:px-3.5 flex items-center justify-between gap-2.5 sm:gap-3.5 border-b border-white/[0.06]">
+        <div
+          className="h-[38px] px-2.5 sm:px-3.5 flex items-center justify-between gap-2.5 sm:gap-3.5 border-b"
+          style={{ borderColor: 'var(--gw-border-soft)' }}
+        >
           {/* Left: Brand Wordmark */}
           <button
             type="button"
@@ -413,7 +439,12 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                 <div
                   role="menu"
                   aria-label="Menu Alat & Utilitas"
-                  className="absolute right-0 top-[calc(100%+8px)] z-[120] w-[264px] rounded-xl border border-white/[0.14] bg-[#110A29] shadow-[0_20px_52px_rgba(3,1,14,0.92)] p-1.5 space-y-1"
+                  className="absolute right-0 top-[calc(100%+8px)] z-[120] w-[294px] max-h-[calc(100vh-52px)] overflow-y-auto overscroll-contain rounded-xl border p-1.5 pb-2 space-y-0.5"
+                  style={{
+                    backgroundColor: 'var(--gw-popover-bg)',
+                    borderColor: 'var(--gw-border)',
+                    boxShadow: 'var(--gw-popover-shadow)',
+                  }}
                 >
                   {/* Group 1: Alat Siaran */}
                   <div className="px-2 pt-1 pb-0.5 text-[10px] font-medium tracking-[0.06em] uppercase text-slate-500">
@@ -426,10 +457,10 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                       setToolsMenuOpen(false);
                       triggerConsoleAction('toggle_youtube');
                     }}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12px] transition-colors cursor-pointer ${
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] transition-colors cursor-pointer ${
                       consoleFlags.ytOpen
                         ? 'bg-rose-500/18 text-rose-100 font-medium'
-                        : 'text-slate-200 hover:bg-white/[0.07]'
+                        : 'text-slate-200 hover:bg-[var(--gw-surface-hover)]'
                     }`}
                   >
                     <span className="inline-flex items-center gap-2.5">
@@ -452,10 +483,10 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                       setToolsMenuOpen(false);
                       triggerConsoleAction('toggle_typo');
                     }}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12px] transition-colors cursor-pointer ${
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] transition-colors cursor-pointer ${
                       consoleFlags.typoOpen
                         ? 'bg-violet-500/20 text-violet-100 font-medium'
-                        : 'text-slate-200 hover:bg-white/[0.07]'
+                        : 'text-slate-200 hover:bg-[var(--gw-surface-hover)]'
                     }`}
                   >
                     <span className="inline-flex items-center gap-2.5">
@@ -471,7 +502,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                     </span>
                   </button>
 
-                  <div className="my-1 border-t border-white/[0.07]" />
+                  <div className="my-1 border-t" style={{ borderColor: 'var(--gw-border-soft)' }} />
 
                   {/* Group 2: Output Layar */}
                   <div className="px-2 pt-0.5 pb-0.5 text-[10px] font-medium tracking-[0.06em] uppercase text-slate-500">
@@ -484,7 +515,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                       setToolsMenuOpen(false);
                       triggerConsoleAction('open_hdmi');
                     }}
-                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12px] text-slate-200 hover:bg-white/[0.07] transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] text-slate-200 hover:bg-[var(--gw-surface-hover)] transition-colors cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2.5">
                       <Monitor className="h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -503,7 +534,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                       });
                       notify(res.message);
                     }}
-                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12px] text-slate-200 hover:bg-white/[0.07] transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] text-slate-200 hover:bg-[var(--gw-surface-hover)] transition-colors cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2.5">
                       <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -511,7 +542,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                     </span>
                   </button>
 
-                  <div className="my-1 border-t border-white/[0.07]" />
+                  <div className="my-1 border-t" style={{ borderColor: 'var(--gw-border-soft)' }} />
 
                   {/* Group 3: Data & Sinkronisasi */}
                   <div className="px-2 pt-0.5 pb-0.5 text-[10px] font-medium tracking-[0.06em] uppercase text-slate-500">
@@ -525,7 +556,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                       setToolsMenuOpen(false);
                       void handleSaveAll();
                     }}
-                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12px] text-slate-200 hover:bg-white/[0.07] disabled:opacity-50 transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] text-slate-200 hover:bg-[var(--gw-surface-hover)] disabled:opacity-50 transition-colors cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2.5">
                       <Save className={`h-3.5 w-3.5 shrink-0 text-slate-400 ${savingAll ? 'animate-pulse text-violet-300' : ''}`} />
@@ -543,7 +574,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                     role="menuitemcheckbox"
                     aria-checked={autoSaveEnabled}
                     onClick={() => void setAutoSaveEnabled(!autoSaveEnabled)}
-                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12px] text-slate-200 hover:bg-white/[0.07] transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] text-slate-200 hover:bg-[var(--gw-surface-hover)] transition-colors cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2.5">
                       <span
@@ -571,7 +602,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                       setToolsMenuOpen(false);
                       void handleRefreshAll();
                     }}
-                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12px] text-slate-200 hover:bg-white/[0.07] disabled:opacity-50 transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] text-slate-200 hover:bg-[var(--gw-surface-hover)] disabled:opacity-50 transition-colors cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2.5">
                       <RefreshCw
@@ -582,6 +613,69 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                       <span>{refreshingAll ? 'Memuat Ulang...' : 'Muat Ulang Data'}</span>
                     </span>
                   </button>
+
+                  <div className="my-1 border-t" style={{ borderColor: 'var(--gw-border-soft)' }} />
+
+                  {/* Group 4: Quick Software UI Theme Switcher */}
+                  <div className="px-2 pt-0.5 pb-1 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-medium tracking-[0.06em] uppercase text-slate-500">
+                      <Palette className="h-3 w-3" />
+                      <span>Tema Software ({UI_THEMES.length})</span>
+                    </span>
+                    <span className="text-[10px] font-medium truncate" style={{ color: 'var(--gw-accent-text)' }}>
+                      {activeUiTheme.shortName}
+                    </span>
+                  </div>
+                  <div
+                    data-testid="alat-theme-grid"
+                    className="grid grid-cols-3 gap-1.5 px-1 pb-1"
+                  >
+                    {UI_THEMES.map((t) => {
+                      const selected = activeUiTheme.id === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={selected}
+                          data-theme-id={t.id}
+                          onClick={() => handleSelectUiTheme(t.id)}
+                          title={`${t.name} — ${t.description}`}
+                          className={`group gw-keep-dark flex flex-col items-stretch gap-1 p-1.5 rounded-lg border text-left transition-all cursor-pointer ${
+                            selected
+                              ? 'ring-1 ring-[var(--gw-accent-text)]'
+                              : 'hover:brightness-110'
+                          }`}
+                          style={{
+                            backgroundColor: t.swatch.bg,
+                            borderColor: selected ? t.swatch.accent : t.swatch.border,
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="flex items-center gap-1">
+                              <span
+                                className="h-2.5 w-2.5 rounded-full shrink-0"
+                                style={{ background: `linear-gradient(135deg, ${t.swatch.accent}, ${t.swatch.accent2})` }}
+                              />
+                              <span
+                                className="h-2 w-4 rounded-sm border shrink-0"
+                                style={{ backgroundColor: t.swatch.surface, borderColor: t.swatch.border }}
+                              />
+                            </span>
+                            {selected && (
+                              <Check className="h-3 w-3 shrink-0" style={{ color: t.swatch.accent }} />
+                            )}
+                          </div>
+                          <span
+                            className="text-[9.5px] font-semibold leading-tight truncate"
+                            style={{ color: t.swatch.text }}
+                          >
+                            {t.shortName}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
@@ -633,7 +727,8 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
         {/* Row 2: Compact Worship Control Bar (Core Broadcast Overrides + Mode Aman + Calm Segmented Navigation) */}
         <div
           id="gw-top-workspace-tabs"
-          className="h-[34px] px-2.5 sm:px-3.5 bg-[#070411]/92 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar"
+          className="h-[34px] px-2.5 sm:px-3.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar"
+          style={{ backgroundColor: 'var(--gw-header-row2-bg)' }}
         >
           {/* Left: Core Live Broadcast Controls + Mode Aman */}
           <div className="flex items-center gap-1.5 2xl:gap-2 shrink-0">
@@ -1020,7 +1115,13 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* FOCUSED COMPACT LIVE TRANSPORT BAR */}
-      <footer className="relative z-30 h-[32px] shrink-0 px-2.5 sm:px-3.5 border-t border-white/[0.08] bg-[#090617]/96 grid grid-cols-[1fr_auto_1fr] items-center gap-2.5">
+      <footer
+        className="relative z-30 h-[32px] shrink-0 px-2.5 sm:px-3.5 border-t grid grid-cols-[1fr_auto_1fr] items-center gap-2.5"
+        style={{
+          backgroundColor: 'var(--gw-footer-bg)',
+          borderColor: 'var(--gw-border-soft)',
+        }}
+      >
         {/* Left: Active Item Context + Live Media Controls */}
         <div className="flex items-center gap-2 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0 max-w-[300px]">

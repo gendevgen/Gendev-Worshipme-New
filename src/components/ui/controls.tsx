@@ -54,10 +54,10 @@ export function DialogContent({
 }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-[110] bg-[#050310]/84" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-[110] bg-black/65 backdrop-blur-[2px] gw-keep-dark" />
       <DialogPrimitive.Content
         className={cn(
-          'fixed left-1/2 top-1/2 z-[111] w-[94vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-violet-400/30 bg-[#120C29]/97 p-6 text-slate-100 shadow-[0_24px_60px_rgba(4,2,18,0.85)] max-h-[88vh] overflow-y-auto',
+          'fixed left-1/2 top-1/2 z-[111] w-[94vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[var(--gw-border)] bg-[var(--gw-popover-bg)] p-6 text-[var(--gw-text)] shadow-[var(--gw-popover-shadow)] max-h-[88vh] overflow-y-auto',
           className
         )}
         {...props}

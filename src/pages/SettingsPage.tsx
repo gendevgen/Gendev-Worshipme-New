@@ -60,6 +60,7 @@ import {
   TEXT_EFFECT_OPTIONS,
   WORSHIP_FONT_OPTIONS,
 } from '@/src/utils/worshipThemes';
+import { applyUiThemeToDocument, resolveUiTheme, UI_THEMES, type UiThemeId } from '@/src/utils/uiThemes';
 import {
   listAllPersistentMediaRecords,
   savePersistentMediaFromFile,
@@ -1948,27 +1949,122 @@ export function SettingsPage() {
           <div className="space-y-5">
             <Card>
               <CardHeader>
-                <CardTitle>Appearance, Theme &amp; Language</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-violet-100">Tema Utama (Dark Mode Direkomendasikan)</span>
-                  <select
-                    value={draft.appearance.theme}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        appearance: { ...draft.appearance, theme: e.target.value as 'dark' | 'light' },
-                      })
-                    }
-                    className={inlineSelectCls}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <CardTitle className="flex items-center gap-2">
+                    <Palette className="h-4 w-4" style={{ color: 'var(--gw-accent-text)' }} />
+                    <span>Tema Tampilan Software</span>
+                  </CardTitle>
+                  <span
+                    className="text-[11px] font-medium px-2 py-0.5 rounded-md border"
+                    style={{
+                      backgroundColor: 'var(--gw-active-soft)',
+                      borderColor: 'var(--gw-active-soft-border)',
+                      color: 'var(--gw-accent-text)',
+                    }}
                   >
-                    <option value="dark" className="bg-[#140E2C]">Dark Mode</option>
-                    <option value="light" className="bg-[#140E2C]">Light Mode</option>
-                  </select>
+                    {UI_THEMES.length} Tema · {resolveUiTheme(draft.appearance.theme).shortName}
+                  </span>
+                </div>
+                <CardDescription>
+                  Hanya mengubah tampilan konsol operator (layar proyektor &amp; stage tetap aman tidak berubah).
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4 text-sm">
+                <div
+                  data-testid="settings-theme-grid"
+                  className="grid grid-cols-1 sm:grid-cols-3 gap-2"
+                >
+                  {UI_THEMES.map((t) => {
+                    const active = resolveUiTheme(draft.appearance.theme).id === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        data-theme-id={t.id}
+                        onClick={() => {
+                          const resolved = applyUiThemeToDocument(t.id, true);
+                          const nextAppearance = { ...draft.appearance, theme: resolved.id as UiThemeId };
+                          const nextSettings = { ...draft, appearance: nextAppearance };
+                          setDraft(nextSettings);
+                          void updateSettings(nextSettings);
+                          notify(`Tema tampilan: ${resolved.name}`);
+                        }}
+                        className={`group gw-keep-dark rounded-xl border p-2 text-left transition-all cursor-pointer flex flex-col gap-1.5 ${
+                          active ? 'ring-2 ring-[var(--gw-accent-text)]' : 'hover:brightness-110'
+                        }`}
+                        style={{
+                          backgroundColor: t.swatch.bg,
+                          borderColor: active ? t.swatch.accent : t.swatch.border,
+                        }}
+                      >
+                        {/* Mini console preview window */}
+                        <div
+                          className="rounded-lg border p-1.5 space-y-1"
+                          style={{
+                            backgroundColor: t.swatch.surface,
+                            borderColor: t.swatch.border,
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="flex items-center gap-1">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full"
+                                style={{ backgroundColor: t.swatch.accent }}
+                              />
+                              <span
+                                className="h-1 w-6 rounded-full opacity-60"
+                                style={{ backgroundColor: t.swatch.text }}
+                              />
+                            </span>
+                            <span
+                              className="h-1.5 w-4 rounded-sm"
+                              style={{ background: `linear-gradient(135deg, ${t.swatch.accent}, ${t.swatch.accent2})` }}
+                            />
+                          </div>
+                          <div className="grid grid-cols-3 gap-1 h-3.5">
+                            <span
+                              className="rounded-sm border opacity-85"
+                              style={{ backgroundColor: t.swatch.bg, borderColor: t.swatch.border }}
+                            />
+                            <span
+                              className="rounded-sm border opacity-85"
+                              style={{ backgroundColor: t.swatch.bg, borderColor: t.swatch.accent }}
+                            />
+                            <span
+                              className="rounded-sm border opacity-85"
+                              style={{ backgroundColor: t.swatch.bg, borderColor: t.swatch.border }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-1 min-w-0">
+                          <div className="min-w-0">
+                            <p
+                              className="text-[11px] font-semibold truncate"
+                              style={{ color: t.swatch.text }}
+                            >
+                              {t.name}
+                            </p>
+                            <p
+                              className="text-[9.5px] opacity-70 truncate"
+                              style={{ color: t.swatch.text }}
+                            >
+                              {t.mode === 'light' ? 'Terang' : 'Gelap'} · {t.category}
+                            </p>
+                          </div>
+                          {active && (
+                            <CheckCircle2
+                              className="h-3.5 w-3.5 shrink-0"
+                              style={{ color: t.swatch.accent }}
+                            />
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3 pt-2 border-t" style={{ borderColor: 'var(--gw-border-soft)' }}>
                   <span className="text-xs text-violet-100">Bahasa Antarmuka</span>
                   <select
                     value={draft.appearance.language}

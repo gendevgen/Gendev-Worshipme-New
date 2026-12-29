@@ -127,7 +127,7 @@ const DEFAULT_DESKTOP_SETTINGS: AppSettings = {
     lowSpecMode: false,
   },
   appearance: {
-    theme: 'dark',
+    theme: 'oled-black',
     accentColor: 'violet',
     language: 'id',
     compactSidebar: false,

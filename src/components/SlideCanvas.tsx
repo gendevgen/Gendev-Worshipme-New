@@ -2315,6 +2315,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
   return (
     <div
       ref={canvasRef}
+      data-gw-slide-canvas="true"
       className={`relative w-full h-full overflow-hidden select-none gw-hd-text ${
         isYoutubeLive
           ? 'bg-black'
