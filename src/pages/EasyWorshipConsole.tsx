@@ -1194,39 +1194,7 @@ export function EasyWorshipConsole() {
     }
   }, [typoToolbarOpen]);
 
-  useEffect(() => {
-    publishConsoleToolbarFlags({
-      ytOpen: ytSearchBarOpen || ytDrawerOpen,
-      ytHasResults: ytSearchItems.length > 0,
-      alertBarOpen,
-      typoOpen: typoToolbarOpen,
-    });
-  }, [ytSearchBarOpen, ytDrawerOpen, ytSearchItems.length, alertBarOpen, typoToolbarOpen]);
-
-  useEffect(() => {
-    return subscribeConsoleHeaderActions((action) => {
-      if (action === 'edit_logo') {
-        setLogoModalOpen(true);
-      } else if (action === 'toggle_alert') {
-        setAlertDraft((prev) => liveState.alertMessage || prev);
-        setAlertBarOpen((v) => !v);
-      } else if (action === 'toggle_youtube') {
-        setYtSearchBarOpen((prev) => {
-          const next = !prev;
-          if (!next) {
-            setYtDrawerOpen(false);
-          } else {
-            window.setTimeout(() => ytInputRef.current?.focus(), 40);
-          }
-          return next;
-        });
-      } else if (action === 'toggle_typo') {
-        setTypoToolbarOpen((v) => !v);
-      } else if (action === 'open_hdmi') {
-        setProjectorSetupOpen(true);
-      }
-    });
-  }, [liveState.alertMessage]);
+  const resetConsoleLayoutRef = useRef<() => void>(() => {});
 
   const [previewDisplayMode, setPreviewDisplayMode] = useState<'text' | 'image'>(() => {
     try {
@@ -1428,6 +1396,78 @@ export function EasyWorshipConsole() {
     setShowQuickTips(true);
     notify('Tata letak panel dikembalikan ke default.');
   };
+  resetConsoleLayoutRef.current = resetConsoleLayout;
+
+  useEffect(() => {
+    publishConsoleToolbarFlags({
+      ytOpen: ytSearchBarOpen || ytDrawerOpen,
+      ytHasResults: ytSearchItems.length > 0,
+      alertBarOpen,
+      typoOpen: typoToolbarOpen,
+      activeWorkspaceTab,
+      songCount: totalSongCount,
+      heroCollapsed,
+      isLayoutCustomized,
+    });
+  }, [
+    ytSearchBarOpen,
+    ytDrawerOpen,
+    ytSearchItems.length,
+    alertBarOpen,
+    typoToolbarOpen,
+    activeWorkspaceTab,
+    totalSongCount,
+    heroCollapsed,
+    isLayoutCustomized,
+  ]);
+
+  useEffect(() => {
+    return subscribeConsoleHeaderActions((action) => {
+      if (action === 'edit_logo') {
+        setLogoModalOpen(true);
+      } else if (action === 'toggle_alert') {
+        setAlertDraft((prev) => liveState.alertMessage || prev);
+        setAlertBarOpen((v) => !v);
+      } else if (action === 'toggle_youtube') {
+        setYtSearchBarOpen((prev) => {
+          const next = !prev;
+          if (!next) {
+            setYtDrawerOpen(false);
+          } else {
+            window.setTimeout(() => ytInputRef.current?.focus(), 40);
+          }
+          return next;
+        });
+      } else if (action === 'toggle_typo') {
+        setTypoToolbarOpen((v) => !v);
+      } else if (action === 'open_hdmi') {
+        setProjectorSetupOpen(true);
+      } else if (action === 'tab_console') {
+        setScheduleDrawerOpen(false);
+        setActiveWorkspaceTab('console');
+      } else if (action === 'tab_songs') {
+        setScheduleDrawerOpen(false);
+        setActiveTab('songs');
+        setActiveWorkspaceTab('songs');
+      } else if (action === 'tab_bible') {
+        setScheduleDrawerOpen(false);
+        setActiveTab('bible');
+        setActiveWorkspaceTab('bible');
+      } else if (action === 'tab_media') {
+        setScheduleDrawerOpen(false);
+        setActiveTab('media');
+        setActiveWorkspaceTab('media');
+      } else if (action === 'tab_stage_lan') {
+        setScheduleDrawerOpen(false);
+        setActiveTab('stage_lan');
+        setActiveWorkspaceTab('stage_lan');
+      } else if (action === 'toggle_banner') {
+        setHeroCollapsed((v) => !v);
+      } else if (action === 'reset_layout') {
+        resetConsoleLayoutRef.current();
+      }
+    });
+  }, [liveState.alertMessage]);
 
   // Stage Display LAN State
   const [stageMsgDraft, setStageMsgDraft] = useState(stageState.stageMessage || '');
@@ -5810,109 +5850,6 @@ export function EasyWorshipConsole() {
           </div>
         </div>
       )}
-
-      {/* 0.5 UNIFIED COMPACT TOP WORKSPACE BAR (Tabs + Subtle Scripture Whisper) */}
-      <div
-        id="gw-top-workspace-tabs"
-        className="shrink-0 gw-glass-panel rounded-xl px-2 py-1 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar"
-      >
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setScheduleDrawerOpen(false);
-              setActiveWorkspaceTab('console');
-            }}
-            className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              activeWorkspaceTab === 'console'
-                ? 'gw-pill-active text-white font-semibold'
-                : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
-            }`}
-          >
-            <LayoutGrid className="h-3.5 w-3.5" />
-            <span>Playlist · Preview · Live</span>
-          </button>
-
-          <span className="h-3.5 w-px bg-white/[0.12] mx-0.5 shrink-0" aria-hidden="true" />
-
-          {(
-            [
-              ['songs', `Lagu (${totalSongCount})`, Music2],
-              ['bible', 'Alkitab', BookOpen],
-              ['media', 'Media & Tema', Film],
-              ['stage_lan', 'Stage HP (LAN)', Tv2],
-            ] as const
-          ).map(([id, label, Icon]) => {
-            const isSelected = activeWorkspaceTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  setScheduleDrawerOpen(false);
-                  if (isSelected) {
-                    setActiveWorkspaceTab('console');
-                  } else {
-                    setActiveTab(id);
-                    setActiveWorkspaceTab(id);
-                  }
-                }}
-                title={isSelected ? `Tutup ${label} dan kembali ke Playlist · Preview · Live` : `Buka ${label}`}
-                className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                  isSelected
-                    ? 'gw-pill-active text-white font-semibold'
-                    : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Right: Quiet Daily Verse Whisper (when collapsed) + Banner/Reset/Close controls */}
-        <div className="flex items-center gap-2 min-w-0">
-          {heroCollapsed && (
-            <div className="hidden xl:flex items-center gap-2 min-w-0 text-right">
-              <span className="font-script text-[15px] text-amber-50/80 truncate max-w-[360px] 2xl:max-w-[540px]">
-                {dailyBanner.verse.text}
-              </span>
-              <span className="text-[9.5px] tracking-[0.16em] uppercase text-violet-200/55 whitespace-nowrap shrink-0">
-                {dailyBanner.verse.reference}
-              </span>
-            </div>
-          )}
-          {isLayoutCustomized && heroCollapsed && (
-            <button
-              type="button"
-              onClick={resetConsoleLayout}
-              className="inline-flex items-center gap-1 h-6 px-2 rounded-md border border-white/[0.12] bg-white/[0.04] text-[10.5px] font-medium text-slate-200 hover:bg-white/[0.1] whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <RotateCcw className="h-3 w-3" /> Reset
-            </button>
-          )}
-          {heroCollapsed && (
-            <button
-              type="button"
-              onClick={() => setHeroCollapsed(false)}
-              className="h-6 px-2 rounded-md border border-white/[0.1] bg-white/[0.03] text-[10.5px] text-slate-300 hover:text-white hover:bg-white/[0.08] whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Banner
-            </button>
-          )}
-          {activeWorkspaceTab !== 'console' && (
-            <button
-              type="button"
-              onClick={() => setActiveWorkspaceTab('console')}
-              className="inline-flex items-center gap-1 px-2.5 h-6 rounded-md border border-violet-400/30 bg-violet-500/15 text-[10.5px] font-medium text-violet-100 hover:bg-violet-500/30 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <X className="h-3 w-3" />
-              <span>Kembali ke Live</span>
-            </button>
-          )}
-        </div>
-      </div>
 
       {/* 1. COLLAPSIBLE DRAWERS TRIGGERED FROM TOP HEADER SYMBOLS (YouTube Search, Gaya Teks, Live Alert) */}
       {(ytSearchBarOpen || ytDrawerOpen || typoToolbarOpen || alertBarOpen) && (
@@ -10983,7 +10920,7 @@ export function EasyWorshipConsole() {
       {draggingThemeId && (
         <div
           data-floating-theme-drop-dock="true"
-          className="fixed top-[88px] left-1/2 -translate-x-1/2 z-[70] w-[min(94vw,1120px)] rounded-2xl border border-amber-400/70 bg-[#120B2B]/95 backdrop-blur-xl shadow-[0_18px_50px_rgba(0,0,0,0.72)] p-3 space-y-2"
+          className="fixed top-[94px] left-1/2 -translate-x-1/2 z-[70] w-[min(94vw,1120px)] rounded-2xl border border-amber-400/70 bg-[#120B2B]/95 backdrop-blur-xl shadow-[0_18px_50px_rgba(0,0,0,0.72)] p-3 space-y-2"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">

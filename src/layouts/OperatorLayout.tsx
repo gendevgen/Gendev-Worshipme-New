@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
+  BookOpen,
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -11,11 +13,14 @@ import {
   Film,
   Heart,
   HelpCircle,
-  Home,
+  LayoutGrid,
   Lock,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   Monitor,
   MonitorOff,
+  Music2,
   Pause,
   Play,
   RefreshCw,
@@ -31,6 +36,7 @@ import {
   Square,
   Tv2,
   Unlock,
+  Wrench,
   Youtube,
 } from 'lucide-react';
 import { useToastMessage, useWorshipStore } from '@/src/stores/useWorshipStore';
@@ -46,7 +52,9 @@ import {
   subscribeConsoleToolbarFlags,
   type ConsoleHeaderAction,
   type ConsoleToolbarFlags,
+  type ConsoleWorkspaceTab,
 } from '@/src/utils/consoleCommandBridge';
+import { getOrRotateDailyBannerVerse } from '@/src/utils/dailyBannerVerse';
 import type { AppPage } from '@/src/types';
 
 const StudioToast = React.memo(function StudioToast() {
@@ -64,11 +72,22 @@ const PRIMARY_NAV: Array<{
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'easyworship', label: 'Beranda', icon: Home },
-  { id: 'media-library', label: 'Media', icon: Film },
   { id: 'worship-planner', label: 'Playlist', icon: CalendarDays },
   { id: 'ai-studio', label: 'Chatbot AI', icon: MessageSquare },
   { id: 'settings', label: 'Pengaturan', icon: Settings },
+];
+
+const WORKSPACE_TABS: Array<{
+  id: Exclude<ConsoleWorkspaceTab, 'console'>;
+  action: ConsoleHeaderAction;
+  label: string;
+  tooltip: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'songs', action: 'tab_songs', label: 'Lagu', tooltip: 'Perpustakaan Lagu', icon: Music2 },
+  { id: 'bible', action: 'tab_bible', label: 'Alkitab', tooltip: 'Alkitab 66 Kitab Offline', icon: BookOpen },
+  { id: 'media', action: 'tab_media', label: 'Media & Tema', tooltip: 'Media & Tema Latar', icon: Film },
+  { id: 'stage_lan', action: 'tab_stage_lan', label: 'Stage HP', tooltip: 'Stage HP (LAN)', icon: Tv2 },
 ];
 
 export function OperatorLayout({ children }: { children: React.ReactNode }) {
@@ -111,14 +130,41 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
   const [projectorOpen, setProjectorOpen] = useState(false);
   const [savingAll, setSavingAll] = useState(false);
   const [refreshingAll, setRefreshingAll] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [dailyBanner] = useState(() => getOrRotateDailyBannerVerse());
   const [consoleFlags, setConsoleFlags] = useState<ConsoleToolbarFlags>({
     ytOpen: false,
     ytHasResults: false,
     alertBarOpen: false,
     typoOpen: false,
+    activeWorkspaceTab: 'console',
+    songCount: 0,
+    heroCollapsed: true,
+    isLayoutCustomized: false,
   });
 
   const mainRef = useRef<HTMLElement | null>(null);
+  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!toolsMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) {
+        setToolsMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setToolsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [toolsMenuOpen]);
 
   useEffect(() => {
     return subscribeConsoleToolbarFlags(setConsoleFlags);
@@ -240,18 +286,18 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
         />
       </div>
 
-      {/* TOP STUDIO HEADER */}
+      {/* TOP STUDIO HEADER (Sleek 2-Row Broadcast Console: 88px total height) */}
       <header className="relative z-30 shrink-0 border-b border-white/[0.08] bg-[#090617]/95 backdrop-blur-xl">
-        {/* Tier 1: Clean 3-Zone Primary Navigation (Wordmark — Frameless Tabs — Projector CTA) */}
-        <div className="h-[44px] px-3 sm:px-4 flex items-center justify-between gap-6 border-b border-white/[0.06]">
+        {/* Row 1: Brand Wordmark — Daily Scripture Banner — Alat Popover · Proyektor · Bantuan */}
+        <div className="h-[46px] px-3 sm:px-4 flex items-center justify-between gap-3 sm:gap-4 border-b border-white/[0.06]">
           {/* Left: Brand Wordmark */}
           <button
             type="button"
-            onClick={() => setActivePage('easyworship')}
+            onClick={() => triggerConsoleAction('tab_console')}
             title={wsConnected ? 'Gendev Worship — Sinkronisasi Real-Time Aktif' : 'Gendev Worship — Mode Offline Lokal'}
-            className="flex items-center gap-2.5 text-left shrink-0 group cursor-pointer rounded-md py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
+            className="flex items-center gap-2.5 text-left shrink-0 group cursor-pointer rounded-lg py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
           >
-            <span className="h-6.5 w-6.5 rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 ring-1 ring-white/20 flex items-center justify-center transition-transform duration-150 group-hover:scale-[1.04]">
+            <span className="h-7 w-7 rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 ring-1 ring-white/20 flex items-center justify-center transition-transform duration-150 group-hover:scale-[1.04]">
               <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-white" fill="currentColor" aria-hidden="true">
                 <path d="M10.5 2h3v6.5H20v3h-6.5V22h-3V11.5H4v-3h6.5V2z" />
               </svg>
@@ -261,47 +307,50 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
             </span>
           </button>
 
-          {/* Center: Frameless Typographic Navigation Tabs with Crisp Bottom Accent */}
-          <nav
-            aria-label="Navigasi Utama"
-            className="flex items-center gap-1 sm:gap-2 h-full overflow-x-auto no-scrollbar max-w-full"
+          {/* Center: Atmospheric Daily Scripture Verse Banner (click to expand / collapse) */}
+          <button
+            type="button"
+            onClick={() => {
+              if (activePage === 'easyworship') {
+                triggerConsoleAction('toggle_banner');
+              } else {
+                triggerConsoleAction('tab_console');
+              }
+            }}
+            aria-pressed={activePage === 'easyworship' ? !consoleFlags.heroCollapsed : undefined}
+            title={`${dailyBanner.verse.text} — ${dailyBanner.verse.reference}${
+              activePage === 'easyworship'
+                ? consoleFlags.heroCollapsed
+                  ? ' (Klik untuk memperluas Banner Ayat)'
+                  : ' (Klik untuk meringkas Banner Ayat)'
+                : ' (Klik untuk kembali ke Beranda)'
+            }`}
+            className={`group flex-1 min-w-0 max-w-4xl mx-auto h-8 px-3 sm:px-4 rounded-lg border flex items-center justify-center gap-2.5 overflow-hidden transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
+              activePage === 'easyworship' && !consoleFlags.heroCollapsed
+                ? 'border-violet-400/35 bg-violet-500/12'
+                : 'border-white/[0.06] bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/[0.12]'
+            }`}
           >
-            {PRIMARY_NAV.map((item) => {
-              const Icon = item.icon;
-              const active = activePage === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActivePage(item.id)}
-                  title={item.label}
-                  aria-label={item.label}
-                  aria-current={active ? 'page' : undefined}
-                  className={`group relative inline-flex items-center gap-1.5 h-full px-2.5 sm:px-3 text-[12.5px] tracking-[-0.01em] whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-400/70 ${
-                    active
-                      ? 'text-white font-semibold'
-                      : 'text-slate-400 font-medium hover:text-slate-100'
-                  }`}
-                >
-                  <Icon
-                    className={`h-[14px] w-[14px] shrink-0 transition-colors duration-150 ${
-                      active ? 'text-violet-300' : 'text-slate-500 group-hover:text-slate-300'
-                    }`}
-                  />
-                  <span>{item.label}</span>
-                  {active && (
-                    <span
-                      className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] rounded-t-full bg-violet-400"
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+            <span className="font-script text-[16px] sm:text-[18px] text-amber-50/90 truncate leading-none pt-0.5">
+              {dailyBanner.verse.text}
+            </span>
+            <span className="hidden sm:inline-block h-3 w-px bg-white/[0.16] shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline text-[10px] tracking-[0.16em] uppercase font-medium text-violet-200/70 group-hover:text-violet-100 whitespace-nowrap shrink-0">
+              {dailyBanner.verse.reference}
+            </span>
+            {activePage === 'easyworship' && (
+              <span className="hidden md:inline-flex items-center text-slate-500 group-hover:text-violet-200 transition-colors shrink-0">
+                {consoleFlags.heroCollapsed ? (
+                  <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                ) : (
+                  <Minimize2 className="h-3 w-3 text-violet-300" aria-hidden="true" />
+                )}
+              </span>
+            )}
+          </button>
 
-          {/* Right: Projector Output Action + Quiet Help Icon */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right: Status · Alat Popover (Mode Fokus Ibadah) · Proyektor CTA · Help */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <span
               role="status"
               aria-label={wsConnected ? 'Siap Digunakan (Real-Time Aktif)' : 'Mode Offline Lokal Aktif'}
@@ -316,6 +365,226 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
               />
               <span>{wsConnected ? 'Online' : 'Lokal'}</span>
             </span>
+
+            {/* Alat Popover (lives in Row 1 so dropdown is never clipped by overflow-x-auto) */}
+            <div ref={toolsMenuRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setToolsMenuOpen((v) => !v)}
+                aria-expanded={toolsMenuOpen}
+                aria-haspopup="menu"
+                aria-label="Menu Alat, Output Layar & Penyimpanan"
+                title="Alat Tambahan: YouTube, Gaya Teks, HDMI, Stage, Simpan & Muat Ulang"
+                className={`relative inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
+                  toolsMenuOpen || consoleFlags.ytOpen || consoleFlags.typoOpen
+                    ? 'border-violet-400/40 bg-violet-500/20 text-white'
+                    : 'border-white/[0.1] bg-white/[0.04] hover:bg-white/[0.09] text-slate-200'
+                }`}
+              >
+                <Wrench
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    toolsMenuOpen || consoleFlags.ytOpen || consoleFlags.typoOpen
+                      ? 'text-violet-300'
+                      : 'text-slate-400'
+                  }`}
+                />
+                <span>Alat</span>
+                {(consoleFlags.ytOpen || consoleFlags.typoOpen || consoleFlags.ytHasResults || !autoSaveEnabled) && (
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                      !autoSaveEnabled
+                        ? 'bg-amber-400'
+                        : consoleFlags.ytOpen || consoleFlags.ytHasResults
+                        ? 'bg-rose-400'
+                        : 'bg-violet-300'
+                    }`}
+                    aria-hidden="true"
+                  />
+                )}
+                <ChevronDown
+                  className={`h-3 w-3 shrink-0 text-slate-400 transition-transform duration-150 ${
+                    toolsMenuOpen ? 'rotate-180 text-violet-200' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {toolsMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Menu Alat & Utilitas"
+                  className="absolute right-0 top-[calc(100%+8px)] z-[120] w-[264px] rounded-xl border border-white/[0.14] bg-[#110A29] shadow-[0_20px_52px_rgba(3,1,14,0.92)] p-1.5 space-y-1"
+                >
+                  {/* Group 1: Alat Siaran */}
+                  <div className="px-2 pt-1 pb-0.5 text-[10px] font-medium tracking-[0.06em] uppercase text-slate-500">
+                    Alat Siaran
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      triggerConsoleAction('toggle_youtube');
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12px] transition-colors cursor-pointer ${
+                      consoleFlags.ytOpen
+                        ? 'bg-rose-500/18 text-rose-100 font-medium'
+                        : 'text-slate-200 hover:bg-white/[0.07]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <Youtube
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          consoleFlags.ytOpen ? 'text-rose-400' : 'text-slate-400'
+                        }`}
+                      />
+                      <span>YouTube / Karaoke</span>
+                    </span>
+                    <span className="text-[10px] font-medium text-slate-400">
+                      {consoleFlags.ytOpen ? 'Terbuka' : consoleFlags.ytHasResults ? 'Ada Hasil' : ''}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      triggerConsoleAction('toggle_typo');
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12px] transition-colors cursor-pointer ${
+                      consoleFlags.typoOpen
+                        ? 'bg-violet-500/20 text-violet-100 font-medium'
+                        : 'text-slate-200 hover:bg-white/[0.07]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <Sliders
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          consoleFlags.typoOpen ? 'text-violet-300' : 'text-slate-400'
+                        }`}
+                      />
+                      <span>Gaya Teks & Font</span>
+                    </span>
+                    <span className="text-[10px] font-medium text-slate-400">
+                      {consoleFlags.typoOpen ? 'Terbuka' : ''}
+                    </span>
+                  </button>
+
+                  <div className="my-1 border-t border-white/[0.07]" />
+
+                  {/* Group 2: Output Layar */}
+                  <div className="px-2 pt-0.5 pb-0.5 text-[10px] font-medium tracking-[0.06em] uppercase text-slate-500">
+                    Output Layar
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      triggerConsoleAction('open_hdmi');
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12px] text-slate-200 hover:bg-white/[0.07] transition-colors cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <Monitor className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <span>Pilih Monitor HDMI</span>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={async () => {
+                      setToolsMenuOpen(false);
+                      const res = await openOutputWindow('stage', {
+                        monitorId: settings.display.stageMonitorId || 'display-3',
+                        fullscreen: false,
+                      });
+                      notify(res.message);
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12px] text-slate-200 hover:bg-white/[0.07] transition-colors cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <span>Buka Stage Display</span>
+                    </span>
+                  </button>
+
+                  <div className="my-1 border-t border-white/[0.07]" />
+
+                  {/* Group 3: Data & Sinkronisasi */}
+                  <div className="px-2 pt-0.5 pb-0.5 text-[10px] font-medium tracking-[0.06em] uppercase text-slate-500">
+                    Data & Penyimpanan
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={savingAll}
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      void handleSaveAll();
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12px] text-slate-200 hover:bg-white/[0.07] disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <Save className={`h-3.5 w-3.5 shrink-0 text-slate-400 ${savingAll ? 'animate-pulse text-violet-300' : ''}`} />
+                      <span>{savingAll ? 'Menyimpan...' : 'Simpan Semua'}</span>
+                    </span>
+                    {lastSavedAt && (
+                      <span className="text-[10px] font-mono text-slate-500 tabular-nums">
+                        {new Date(lastSavedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={autoSaveEnabled}
+                    onClick={() => void setAutoSaveEnabled(!autoSaveEnabled)}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12px] text-slate-200 hover:bg-white/[0.07] transition-colors cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <span
+                        className={`h-2 w-2 rounded-full shrink-0 ml-0.5 mr-0.5 ${
+                          autoSaveEnabled ? 'bg-emerald-400' : 'bg-slate-600'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>Auto Save</span>
+                    </span>
+                    <span
+                      className={`text-[10px] font-semibold uppercase tracking-wider ${
+                        autoSaveEnabled ? 'text-emerald-300' : 'text-slate-500'
+                      }`}
+                    >
+                      {autoSaveEnabled ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={refreshingAll}
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      void handleRefreshAll();
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12px] text-slate-200 hover:bg-white/[0.07] disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 shrink-0 text-slate-400 ${
+                          refreshingAll ? 'animate-spin text-violet-300' : ''
+                        }`}
+                      />
+                      <span>{refreshingAll ? 'Memuat Ulang...' : 'Muat Ulang Data'}</span>
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
@@ -361,20 +630,23 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {/* Tier 2: Balanced 3-Group Broadcast Command Deck */}
-        <div className="h-[36px] px-3 sm:px-4 bg-[#06040E]/92 flex items-center justify-between gap-3 overflow-x-auto no-scrollbar">
-          {/* Left Group: Segmented Screen Output Overrides + Inline Safe Live Guard */}
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="inline-flex items-center gap-0.5 p-[2px] rounded-lg bg-white/[0.03] border border-white/[0.07]">
+        {/* Row 2: Unified Worship Control Bar (Core Broadcast Overrides + Mode Aman + Calm Segmented Navigation) */}
+        <div
+          id="gw-top-workspace-tabs"
+          className="h-[42px] px-3 sm:px-4 bg-[#070411]/92 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar"
+        >
+          {/* Left: Core Live Broadcast Controls + Mode Aman */}
+          <div className="flex items-center gap-1.5 2xl:gap-2 shrink-0">
+            <div className="inline-flex items-center gap-0.5 h-[30px] p-[2px] rounded-lg bg-white/[0.035] border border-white/[0.07]">
               {/* Split Logo Toggle + Edit Settings */}
-              <div className="inline-flex items-center">
+              <div className="inline-flex items-center h-full">
                 <button
                   type="button"
                   onClick={() => void updateLive({ isLogoScreen: !liveState.isLogoScreen, isBlackScreen: false })}
                   title="Layar Logo Gereja (Pintasan: G)"
                   aria-label="Layar Logo Gereja (G)"
                   aria-pressed={liveState.isLogoScreen}
-                  className={`inline-flex items-center gap-1.5 h-[24px] pl-2 pr-1.5 rounded-l-[5px] text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
+                  className={`inline-flex items-center gap-1 h-full pl-2 pr-1.5 rounded-l-[6px] text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
                     liveState.isLogoScreen
                       ? 'bg-violet-500/30 text-white font-semibold'
                       : 'text-slate-300 hover:text-white hover:bg-white/[0.07]'
@@ -388,7 +660,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                   onClick={() => triggerConsoleAction('edit_logo')}
                   title="Edit Teks & Gambar Layar Logo"
                   aria-label="Edit Teks dan Gambar Layar Logo"
-                  className="inline-flex items-center justify-center h-[24px] w-[20px] rounded-r-[5px] border-l border-white/[0.06] text-slate-500 hover:text-white hover:bg-white/[0.07] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
+                  className="inline-flex items-center justify-center h-full w-[19px] rounded-r-[6px] border-l border-white/[0.06] text-slate-500 hover:text-white hover:bg-white/[0.07] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
                 >
                   <Edit3 className="h-2.5 w-2.5 shrink-0" />
                 </button>
@@ -400,7 +672,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                 title="Layar Hitam Total (Pintasan: B)"
                 aria-label="Layar Hitam Total (B)"
                 aria-pressed={liveState.isBlackScreen}
-                className={`inline-flex items-center gap-1.5 h-[24px] px-2 rounded-[5px] text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70 ${
+                className={`inline-flex items-center gap-1 h-full px-2 rounded-[6px] text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70 ${
                   liveState.isBlackScreen
                     ? 'bg-rose-600 text-white font-semibold'
                     : 'text-slate-300 hover:text-white hover:bg-white/[0.07]'
@@ -416,7 +688,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                 title="Bersihkan Teks Saja, Latar Tetap Tampil (Pintasan: C)"
                 aria-label="Bersihkan Teks Saja (C)"
                 aria-pressed={liveState.isClearScreen}
-                className={`inline-flex items-center gap-1.5 h-[24px] px-2 rounded-[5px] text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 ${
+                className={`inline-flex items-center gap-1 h-full px-2 rounded-[6px] text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 ${
                   liveState.isClearScreen
                     ? 'bg-amber-500 text-slate-950 font-semibold'
                     : 'text-slate-300 hover:text-white hover:bg-white/[0.07]'
@@ -436,7 +708,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                 }
                 aria-label="Pesan Live Alert Proyektor"
                 aria-pressed={liveState.alertVisible || consoleFlags.alertBarOpen}
-                className={`relative inline-flex items-center gap-1.5 h-[24px] px-2 rounded-[5px] text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 ${
+                className={`relative inline-flex items-center gap-1 h-full px-2 rounded-[6px] text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 ${
                   liveState.alertVisible || consoleFlags.alertBarOpen
                     ? 'bg-amber-500/25 text-amber-200 font-semibold'
                     : 'text-slate-300 hover:text-white hover:bg-white/[0.07]'
@@ -463,7 +735,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                 }
                 aria-label={liveState.isLiveLocked ? 'Buka Kunci Live (L)' : 'Kunci Live (L)'}
                 aria-pressed={liveState.isLiveLocked}
-                className={`inline-flex items-center gap-1.5 h-[24px] px-2 rounded-[5px] text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70 ${
+                className={`inline-flex items-center gap-1 h-full px-2 rounded-[6px] text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70 ${
                   liveState.isLiveLocked
                     ? 'bg-rose-600 text-white font-semibold'
                     : 'text-slate-300 hover:text-white hover:bg-white/[0.07]'
@@ -487,7 +759,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                     : 'Undo Live (belum ada riwayat perubahan Live)'
                 }
                 aria-label="Undo Live Proyektor (Alt+Z)"
-                className={`inline-flex items-center justify-center h-[24px] w-[26px] rounded-[5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 ${
+                className={`inline-flex items-center justify-center h-full w-[25px] rounded-[6px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 ${
                   canUndoLive
                     ? 'text-slate-300 hover:text-white hover:bg-white/[0.08] cursor-pointer'
                     : 'text-slate-600 opacity-50 cursor-not-allowed'
@@ -497,14 +769,14 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
-            {/* Unified Mode Aman Ibadah Capsule (expands inline with Kirim Gaya / Darurat 60d) */}
+            {/* Unified Mode Aman Ibadah Capsule (compact labels on laptop, full labels on 1536px+) */}
             <div
-              className={`inline-flex items-center rounded-lg p-[2px] gap-0.5 transition-all duration-150 shrink-0 ${
+              className={`inline-flex items-center h-[30px] rounded-lg p-[2px] gap-0.5 transition-all duration-150 shrink-0 ${
                 safeLiveMode && !safeLiveGuardActive
                   ? 'bg-amber-500/14 border border-amber-400/45'
                   : safeLiveMode
                   ? 'bg-emerald-500/12 border border-emerald-400/35'
-                  : 'bg-white/[0.03] border border-white/[0.07]'
+                  : 'bg-white/[0.035] border border-white/[0.07]'
               }`}
             >
               <button
@@ -527,7 +799,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                 }
                 aria-label={safeLiveMode ? 'Mode Aman Ibadah Aktif' : 'Aktifkan Mode Aman Ibadah'}
                 aria-pressed={safeLiveMode}
-                className={`relative inline-flex items-center gap-1.5 h-[24px] px-2 rounded-[5px] text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+                className={`relative inline-flex items-center gap-1 h-full px-2 rounded-[6px] text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
                   safeLiveMode && !safeLiveGuardActive
                     ? 'bg-amber-500/28 text-amber-100 font-semibold'
                     : safeLiveMode
@@ -543,11 +815,22 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                   <Shield className="h-3 w-3 shrink-0 text-slate-400" />
                 )}
                 <span>
-                  {safeLiveMode && !safeLiveGuardActive
-                    ? `Darurat ${safeLiveOverrideSecondsLeft}d`
-                    : safeLiveMode
-                    ? 'Aman Ibadah'
-                    : 'Mode Aman'}
+                  {safeLiveMode && !safeLiveGuardActive ? (
+                    <>
+                      <span className="hidden 2xl:inline">Darurat </span>
+                      <span className="tabular-nums">{safeLiveOverrideSecondsLeft}d</span>
+                    </>
+                  ) : safeLiveMode ? (
+                    <>
+                      <span>Aman</span>
+                      <span className="hidden 2xl:inline"> Ibadah</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="hidden 2xl:inline">Mode </span>
+                      <span>Aman</span>
+                    </>
+                  )}
                 </span>
                 {safeLiveGuardActive && hasPendingSafeLiveChanges && (
                   <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" aria-hidden="true" />
@@ -561,24 +844,28 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                     onClick={() => void pushPreviewStyleToLive()}
                     aria-label="Kirim Gaya ke Live"
                     title="Terapkan font, tema, latar belakang & gaya Alkitab dari Preview ke Live tanpa mengganti lagu yang sedang tayang"
-                    className={`inline-flex items-center gap-1 h-[24px] px-2 rounded-[5px] text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+                    className={`inline-flex items-center gap-1 h-full px-2 rounded-[6px] text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
                       hasPendingSafeLiveChanges
                         ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
                         : 'text-emerald-200 hover:bg-emerald-500/25 hover:text-white'
                     }`}
                   >
                     <Send className="h-3 w-3 shrink-0" />
-                    <span>Kirim Gaya</span>
+                    <span>
+                      Kirim<span className="hidden 2xl:inline"> Gaya</span>
+                    </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => activateSafeLiveOverride(60)}
                     aria-label="Buka Darurat 60d"
                     title="Buka akses edit langsung ke Live selama 60 detik untuk perbaikan teknis mendesak"
-                    className="inline-flex items-center gap-1 h-[24px] px-2 rounded-[5px] text-[11px] font-medium text-amber-200 hover:bg-amber-500/25 hover:text-amber-100 whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
+                    className="inline-flex items-center gap-1 h-full px-2 rounded-[6px] text-[11px] font-medium text-amber-200 hover:bg-amber-500/25 hover:text-amber-100 whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
                   >
                     <Clock className="h-3 w-3 shrink-0" />
-                    <span className="tabular-nums">Darurat 60d</span>
+                    <span className="tabular-nums">
+                      <span className="hidden 2xl:inline">Darurat </span>60d
+                    </span>
                   </button>
                 </>
               )}
@@ -589,135 +876,133 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                   onClick={() => cancelSafeLiveOverride()}
                   aria-label="Kunci Aman Lagi"
                   title="Selesai perbaikan darurat — kunci kembali Mode Aman Ibadah sekarang"
-                  className="inline-flex items-center gap-1 h-[24px] px-2 rounded-[5px] text-[11px] font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                  className="inline-flex items-center gap-1 h-full px-2 rounded-[6px] text-[11px] font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
                 >
                   <ShieldCheck className="h-3 w-3 shrink-0" />
-                  <span>Kunci Lagi</span>
+                  <span>
+                    Kunci<span className="hidden 2xl:inline"> Lagi</span>
+                  </span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* Right Group: Studio Tools + Save Utilities (Calm Monochrome on Idle) */}
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="inline-flex items-center gap-0.5">
+          {/* Right: Two Calm Segmented Navigation Tracks + Contextual Actions */}
+          <div className="flex items-center gap-1.5 2xl:gap-2 shrink-0">
+            {/* Track 1: Live Console & Workspace Panels */}
+            <div
+              role="tablist"
+              aria-label="Panel Kerja Konsol"
+              className="inline-flex items-center gap-0.5 h-[30px] p-[2px] rounded-lg bg-white/[0.035] border border-white/[0.07] shrink-0"
+            >
               <button
                 type="button"
-                onClick={() => triggerConsoleAction('toggle_youtube')}
-                title="Cari YouTube / Karaoke atau tempel link YouTube"
-                aria-label="Cari YouTube atau Karaoke"
-                aria-pressed={consoleFlags.ytOpen}
-                className={`relative inline-flex items-center gap-1.5 h-[26px] px-2 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
-                  consoleFlags.ytOpen
-                    ? 'bg-rose-500/20 text-rose-100'
-                    : 'text-slate-400 hover:text-white hover:bg-white/[0.06]'
+                role="tab"
+                aria-selected={activePage === 'easyworship' && consoleFlags.activeWorkspaceTab === 'console'}
+                onClick={() => triggerConsoleAction('tab_console')}
+                title="Beranda — Konsol Live (Playlist · Preview · Live)"
+                className={`inline-flex items-center gap-1.5 px-2 h-full rounded-[6px] text-[11px] whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
+                  activePage === 'easyworship' && consoleFlags.activeWorkspaceTab === 'console'
+                    ? 'bg-violet-500/28 text-white font-semibold border border-violet-400/35'
+                    : 'text-slate-300 font-medium hover:text-white hover:bg-white/[0.06] border border-transparent'
                 }`}
               >
-                <Youtube className={`h-3.5 w-3.5 shrink-0 ${consoleFlags.ytOpen ? 'text-rose-400' : 'text-slate-400'}`} />
-                <span>YouTube</span>
-                {consoleFlags.ytHasResults && (
-                  <span className="h-1.5 w-1.5 rounded-full bg-rose-400" aria-hidden="true" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => triggerConsoleAction('toggle_typo')}
-                title="Gaya Teks Sementara (Preview & Live saja, tidak mengubah default tema)"
-                aria-label="Pengaturan Gaya Teks dan Font"
-                aria-pressed={consoleFlags.typoOpen}
-                className={`inline-flex items-center gap-1.5 h-[26px] px-2 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
-                  consoleFlags.typoOpen
-                    ? 'bg-violet-500/22 text-violet-100'
-                    : 'text-slate-400 hover:text-white hover:bg-white/[0.06]'
-                }`}
-              >
-                <Sliders className={`h-3.5 w-3.5 shrink-0 ${consoleFlags.typoOpen ? 'text-violet-300' : 'text-slate-400'}`} />
-                <span>Gaya Teks</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => triggerConsoleAction('open_hdmi')}
-                title="Pilih Output Monitor HDMI"
-                aria-label="Pilih Output Monitor HDMI"
-                className="inline-flex items-center gap-1.5 h-[26px] px-2 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer text-slate-400 hover:text-white hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
-              >
-                <Monitor className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <span>HDMI</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={async () => {
-                  const res = await openOutputWindow('stage', {
-                    monitorId: settings.display.stageMonitorId || 'display-3',
-                    fullscreen: false,
-                  });
-                  notify(res.message);
-                }}
-                title="Buka Stage Display untuk Worship Leader"
-                aria-label="Buka Stage Display"
-                className="inline-flex items-center gap-1.5 h-[26px] px-2 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer text-slate-400 hover:text-white hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
-              >
-                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <span>Stage</span>
-              </button>
-            </div>
-
-            <span className="h-3.5 w-px bg-white/[0.1] shrink-0" aria-hidden="true" />
-
-            <div className="inline-flex items-center gap-0.5">
-              <button
-                type="button"
-                disabled={savingAll}
-                onClick={() => void handleSaveAll()}
-                aria-label={savingAll ? 'Menyimpan semua data' : 'Simpan semua pengaturan, tema & jadwal'}
-                className={`inline-flex items-center gap-1.5 h-[26px] px-2 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer text-slate-300 hover:text-white hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
-                  savingAll ? 'opacity-60' : ''
-                }`}
-                title={
-                  lastSavedAt
-                    ? `Simpan Semua (terakhir ${new Date(lastSavedAt).toLocaleTimeString('id-ID')})`
-                    : 'Simpan Semua Pengaturan, Tema, Gaya Teks & Jadwal'
-                }
-              >
-                <Save className={`h-3.5 w-3.5 shrink-0 text-slate-400 ${savingAll ? 'animate-pulse text-violet-300' : ''}`} />
-                <span>Simpan</span>
-              </button>
-
-              <button
-                type="button"
-                aria-pressed={autoSaveEnabled}
-                aria-label={autoSaveEnabled ? 'Auto Save Aktif' : 'Auto Save Nonaktif'}
-                onClick={() => void setAutoSaveEnabled(!autoSaveEnabled)}
-                className={`inline-flex items-center gap-1.5 h-[26px] px-2 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
-                  autoSaveEnabled
-                    ? 'text-emerald-300 hover:bg-emerald-500/12'
-                    : 'text-slate-400 hover:text-white hover:bg-white/[0.06]'
-                }`}
-                title={autoSaveEnabled ? 'Auto Save: AKTIF (klik untuk matikan)' : 'Auto Save: NONAKTIF (klik untuk aktifkan)'}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                    autoSaveEnabled ? 'bg-emerald-400' : 'bg-slate-600'
+                <LayoutGrid
+                  className={`hidden 2xl:block h-3.5 w-3.5 shrink-0 ${
+                    activePage === 'easyworship' && consoleFlags.activeWorkspaceTab === 'console'
+                      ? 'text-violet-200'
+                      : 'text-slate-400'
                   }`}
-                  aria-hidden="true"
                 />
-                <span>Auto</span>
+                <span>Beranda</span>
               </button>
 
+              {WORKSPACE_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const isSelected =
+                  activePage === 'easyworship' && consoleFlags.activeWorkspaceTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => {
+                      if (isSelected) {
+                        triggerConsoleAction('tab_console');
+                      } else {
+                        triggerConsoleAction(tab.action);
+                      }
+                    }}
+                    title={
+                      isSelected
+                        ? `Tutup ${tab.tooltip} dan kembali ke Beranda`
+                        : `Buka ${tab.tooltip}`
+                    }
+                    className={`inline-flex items-center gap-1.5 px-2 h-full rounded-[6px] text-[11px] whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
+                      isSelected
+                        ? 'bg-violet-500/28 text-white font-semibold border border-violet-400/35'
+                        : 'text-slate-300 font-medium hover:text-white hover:bg-white/[0.06] border border-transparent'
+                    }`}
+                  >
+                    <Icon className={`hidden 2xl:block h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-violet-200' : 'text-slate-400'}`} />
+                    <span>{tab.label}</span>
+                    {tab.id === 'songs' && (
+                      <span
+                        className={`font-mono text-[10px] tabular-nums ${
+                          isSelected ? 'text-violet-100/90' : 'text-slate-500'
+                        }`}
+                      >
+                        {consoleFlags.songCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Track 2: Secondary App Pages (right beside Stage HP) */}
+            <nav
+              aria-label="Navigasi Utama"
+              className="inline-flex items-center gap-0.5 h-[30px] p-[2px] rounded-lg bg-white/[0.035] border border-white/[0.07] shrink-0"
+            >
+              {PRIMARY_NAV.map((item) => {
+                const Icon = item.icon;
+                const active = activePage === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActivePage(item.id)}
+                    title={item.label}
+                    aria-label={item.label}
+                    aria-current={active ? 'page' : undefined}
+                    className={`inline-flex items-center gap-1.5 h-full px-2 rounded-[6px] text-[11px] whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
+                      active
+                        ? 'bg-violet-500/28 text-white font-semibold border border-violet-400/35'
+                        : 'text-slate-300 font-medium hover:text-white hover:bg-white/[0.06] border border-transparent'
+                    }`}
+                  >
+                    <Icon
+                      className={`hidden 2xl:block h-3.5 w-3.5 shrink-0 ${active ? 'text-violet-200' : 'text-slate-400'}`}
+                    />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            {activePage === 'easyworship' && consoleFlags.isLayoutCustomized && (
               <button
                 type="button"
-                disabled={refreshingAll}
-                onClick={() => void handleRefreshAll()}
-                className="inline-flex items-center justify-center h-[26px] w-[26px] rounded-md transition-colors cursor-pointer text-slate-400 hover:text-white hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
-                title="Muat ulang seluruh data"
-                aria-label="Muat ulang seluruh data"
+                onClick={() => triggerConsoleAction('reset_layout')}
+                title="Kembalikan susunan panel ke bawaan"
+                aria-label="Reset susunan panel"
+                className="inline-flex items-center justify-center h-[30px] w-[30px] rounded-lg border border-white/[0.1] bg-white/[0.04] text-slate-300 hover:text-white hover:bg-white/[0.09] shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
               >
-                <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${refreshingAll ? 'animate-spin text-violet-300' : ''}`} />
+                <RotateCcw className="h-3.5 w-3.5" />
               </button>
-            </div>
+            )}
           </div>
         </div>
       </header>
@@ -734,76 +1019,41 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
         {children}
       </main>
 
-      {/* COMPACT SLEEK LIVE PLAYBACK & TRANSPORT CONTROL BAR */}
-      <footer className="relative z-30 h-10 shrink-0 px-2.5 sm:px-3.5 border-t border-violet-400/18 bg-[#0B081A]/96 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
-        {/* Left: Compact Live Slide / Media Transport */}
-        <div className="flex items-center gap-2 min-w-0 shrink-0">
-          <div className="hidden md:flex items-center gap-2 max-w-[220px] pr-2 border-r border-violet-400/20">
+      {/* FOCUSED LIVE TRANSPORT BAR (no duplicate override buttons from Tier 2) */}
+      <footer className="relative z-30 h-[40px] shrink-0 px-3 sm:px-4 border-t border-white/[0.08] bg-[#090617]/96 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        {/* Left: Active Item Context + Live Media Controls */}
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 max-w-[300px]">
             <span
               className={`h-2 w-2 rounded-full shrink-0 ${
                 liveState.item || liveState.activeMediaUrl
                   ? 'bg-emerald-400'
-                  : 'bg-violet-400/60'
+                  : 'bg-slate-600'
               }`}
+              aria-hidden="true"
             />
-            <span className="text-xs font-medium text-violet-100 truncate">{activeItemTitle}</span>
+            <span className="text-[12px] font-medium text-slate-100 truncate">{activeItemTitle}</span>
             {activeSlideCount > 0 && !liveState.activeMediaUrl && (
-              <span className="text-[11px] font-mono text-violet-300/80 tabular-nums shrink-0">
+              <span className="text-[11px] font-mono text-slate-400 tabular-nums shrink-0">
                 {activeSlideIndex + 1}/{activeSlideCount}
               </span>
             )}
           </div>
 
-          <div className="inline-flex items-center gap-1 rounded-xl border border-violet-400/25 bg-[#19113A]/75 p-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                if (hasSyncedLiveItem || liveState.item) void prevLiveSlide();
-                else prevPreviewSlide();
-              }}
-              className="h-7 px-2 rounded-lg text-[11px] font-medium text-violet-100 hover:bg-violet-500/25 inline-flex items-center gap-1 transition-colors"
-              title="Slide Sebelumnya (←)"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Prev</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void takePreviewToLive()}
-              className="h-7 px-2.5 rounded-lg text-[11px] font-semibold gw-btn-live inline-flex items-center gap-1 transition-all"
-              title="Tayangkan Preview ke Live Output (F5)"
-            >
-              <Send className="h-3 w-3" />
-              <span>Go Live</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (hasSyncedLiveItem || liveState.item) void nextLiveSlide();
-                else nextPreviewSlide();
-              }}
-              className="h-7 px-2 rounded-lg text-[11px] font-medium text-violet-100 hover:bg-violet-500/25 inline-flex items-center gap-1 transition-colors"
-              title="Slide Berikutnya (→ / Spasi)"
-            >
-              <span className="hidden sm:inline">Next</span>
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
           {liveState.activeMediaUrl && (
-            <div className="inline-flex items-center gap-1 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-2 h-8 shrink-0">
+            <div className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-1.5 h-7 shrink-0">
               <button
                 type="button"
                 onClick={() => void updateLive({ mediaIsPlaying: !liveState.mediaIsPlaying })}
-                className="text-emerald-300 hover:text-white p-1"
+                className="text-emerald-300 hover:text-white p-1 rounded cursor-pointer"
                 title={liveState.mediaIsPlaying ? 'Jeda Media Live' : 'Putar Media Live'}
               >
-                {liveState.mediaIsPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                {liveState.mediaIsPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
               </button>
               <button
                 type="button"
                 onClick={() => fadeOutLiveAudio()}
-                className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/20 text-amber-200 hover:bg-amber-500/35 transition-colors"
+                className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/20 text-amber-200 hover:bg-amber-500/35 transition-colors cursor-pointer"
                 title="Fade Out Audio Proyektor"
               >
                 Fade
@@ -820,7 +1070,7 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
                     isClearScreen: false,
                   })
                 }
-                className="text-violet-300 hover:text-rose-400 p-1"
+                className="text-slate-300 hover:text-rose-400 p-1 rounded cursor-pointer"
                 title="Hentikan Media & Kembali ke Slide"
               >
                 <Square className="h-3 w-3" />
@@ -829,99 +1079,51 @@ export function OperatorLayout({ children }: { children: React.ReactNode }) {
           )}
         </div>
 
-        {/* Center: Compact Live Screen Output Toggles */}
-        <div className="inline-flex items-center gap-1 rounded-xl border border-violet-400/20 bg-[#171036]/75 p-0.5 shrink-0">
+        {/* Center: Clean Slide Transport Deck */}
+        <div className="inline-flex items-center gap-1 h-[30px] rounded-lg border border-white/[0.08] bg-white/[0.03] p-[2px] shrink-0">
           <button
             type="button"
-            onClick={() => void updateLive({ isLogoScreen: !liveState.isLogoScreen, isBlackScreen: false })}
-            className={`h-7 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-all ${
-              liveState.isLogoScreen
-                ? 'bg-violet-600 text-white'
-                : 'text-violet-200/80 hover:text-white hover:bg-violet-500/20'
-            }`}
-            title="Layar Logo Gereja (G)"
+            onClick={() => {
+              if (hasSyncedLiveItem || liveState.item) void prevLiveSlide();
+              else prevPreviewSlide();
+            }}
+            className="h-full px-2.5 rounded-[6px] text-[11px] font-medium text-slate-200 hover:text-white hover:bg-white/[0.07] inline-flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
+            title="Slide Sebelumnya (←)"
           >
-            <Sparkles className="h-3 w-3" />
-            <span>Logo (G)</span>
+            <ChevronLeft className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Prev</span>
           </button>
           <button
             type="button"
-            onClick={() => void updateLive({ isBlackScreen: !liveState.isBlackScreen })}
-            className={`h-7 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-all ${
-              liveState.isBlackScreen
-                ? 'bg-rose-600 text-white'
-                : 'text-violet-200/80 hover:text-white hover:bg-violet-500/20'
-            }`}
-            title="Layar Hitam Total (B)"
+            onClick={() => void takePreviewToLive()}
+            className="h-full px-3 rounded-[6px] text-[11px] font-semibold gw-btn-live inline-flex items-center gap-1.5 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/80"
+            title="Tayangkan Preview ke Live Output (F5)"
           >
-            <MonitorOff className="h-3 w-3" />
-            <span>Black (B)</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void updateLive({ isClearScreen: !liveState.isClearScreen })}
-            className={`h-7 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-all ${
-              liveState.isClearScreen
-                ? 'bg-amber-500 text-white'
-                : 'text-violet-200/80 hover:text-white hover:bg-violet-500/20'
-            }`}
-            title="Bersihkan Teks (C)"
-          >
-            <EyeOff className="h-3 w-3" />
-            <span>Clear (C)</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void updateLive({ isLiveLocked: !liveState.isLiveLocked })}
-            className={`h-7 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-all ${
-              liveState.isLiveLocked
-                ? 'bg-rose-600 text-white'
-                : 'text-violet-200/80 hover:text-white hover:bg-violet-500/20'
-            }`}
-            title="Kunci Output Live Total (L)"
-          >
-            {liveState.isLiveLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
-            <span>{liveState.isLiveLocked ? 'Locked' : 'Lock (L)'}</span>
+            <Send className="h-3 w-3" />
+            <span>Go Live</span>
           </button>
           <button
             type="button"
             onClick={() => {
-              if (safeLiveMode && !safeLiveGuardActive) cancelSafeLiveOverride();
-              else setSafeLiveMode(!safeLiveMode);
+              if (hasSyncedLiveItem || liveState.item) void nextLiveSlide();
+              else nextPreviewSlide();
             }}
-            className={`h-7 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-all ${
-              safeLiveMode && !safeLiveGuardActive
-                ? 'bg-amber-500 text-slate-950 font-semibold'
-                : safeLiveMode
-                ? 'bg-emerald-600 text-white'
-                : 'text-violet-200/80 hover:text-white hover:bg-emerald-500/20'
-            }`}
-            title="Mode Aman Ibadah: Lindungi Live dari salah klik pengaturan, font & tema"
+            className="h-full px-2.5 rounded-[6px] text-[11px] font-medium text-slate-200 hover:text-white hover:bg-white/[0.07] inline-flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
+            title="Slide Berikutnya (→ / Spasi)"
           >
-            {safeLiveMode && !safeLiveGuardActive ? (
-              <ShieldAlert className="h-3 w-3" />
-            ) : (
-              <ShieldCheck className="h-3 w-3" />
-            )}
-            <span>
-              {safeLiveMode && !safeLiveGuardActive
-                ? `Darurat ${safeLiveOverrideSecondsLeft}d`
-                : safeLiveMode
-                ? 'Aman ON'
-                : 'Aman'}
-            </span>
+            <span className="hidden sm:inline">Next</span>
+            <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        {/* Right: Brand Signature matching Reference */}
-        <div className="hidden lg:flex items-center gap-2.5 shrink-0 pl-2">
-          <span className="h-7 w-7 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-600 flex items-center justify-center">
-            <Heart className="h-3.5 w-3.5 text-white fill-white/80" />
+        {/* Right: Quiet Brand Signature */}
+        <div className="hidden md:flex items-center justify-end gap-2 min-w-0 text-[11px] text-slate-500">
+          <Heart className="h-3 w-3 text-violet-400/70 shrink-0" aria-hidden="true" />
+          <span className="truncate whitespace-nowrap">
+            <span className="text-slate-300 font-medium">Gendev Worship</span>
+            <span className="mx-1.5 text-slate-600" aria-hidden="true">·</span>
+            <span>Untuk Kemuliaan Tuhan</span>
           </span>
-          <div className="leading-tight">
-            <div className="text-[11px] font-semibold text-white">Gendev Worship v1.0</div>
-            <div className="text-[10px] text-violet-200/70">Untuk Kemuliaan Tuhan</div>
-          </div>
         </div>
       </footer>
 

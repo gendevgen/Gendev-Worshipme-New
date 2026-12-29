@@ -1,15 +1,28 @@
+export type ConsoleWorkspaceTab = 'console' | 'songs' | 'bible' | 'media' | 'stage_lan';
+
 export type ConsoleHeaderAction =
   | 'edit_logo'
   | 'toggle_alert'
   | 'toggle_youtube'
   | 'toggle_typo'
-  | 'open_hdmi';
+  | 'open_hdmi'
+  | 'tab_console'
+  | 'tab_songs'
+  | 'tab_bible'
+  | 'tab_media'
+  | 'tab_stage_lan'
+  | 'toggle_banner'
+  | 'reset_layout';
 
 export interface ConsoleToolbarFlags {
   ytOpen: boolean;
   ytHasResults: boolean;
   alertBarOpen: boolean;
   typoOpen: boolean;
+  activeWorkspaceTab: ConsoleWorkspaceTab;
+  songCount: number;
+  heroCollapsed: boolean;
+  isLayoutCustomized: boolean;
 }
 
 type ActionListener = (action: ConsoleHeaderAction) => void;
@@ -23,6 +36,10 @@ let currentFlags: ConsoleToolbarFlags = {
   ytHasResults: false,
   alertBarOpen: false,
   typoOpen: false,
+  activeWorkspaceTab: 'console',
+  songCount: 0,
+  heroCollapsed: true,
+  isLayoutCustomized: false,
 };
 
 const flagsListeners = new Set<FlagsListener>();
@@ -54,7 +71,11 @@ export function publishConsoleToolbarFlags(next: ConsoleToolbarFlags): void {
     currentFlags.ytOpen === next.ytOpen &&
     currentFlags.ytHasResults === next.ytHasResults &&
     currentFlags.alertBarOpen === next.alertBarOpen &&
-    currentFlags.typoOpen === next.typoOpen
+    currentFlags.typoOpen === next.typoOpen &&
+    currentFlags.activeWorkspaceTab === next.activeWorkspaceTab &&
+    currentFlags.songCount === next.songCount &&
+    currentFlags.heroCollapsed === next.heroCollapsed &&
+    currentFlags.isLayoutCustomized === next.isLayoutCustomized
   ) {
     return;
   }
