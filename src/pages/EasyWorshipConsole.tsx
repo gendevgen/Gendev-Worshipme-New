@@ -1145,6 +1145,10 @@ export function EasyWorshipConsole() {
   const [compareVerses, setCompareVerses] = useState<Array<BibleVerse & { versionName: string }>>([]);
   const [bookmarks, setBookmarks] = useState<BibleBookmark[]>([]);
   const [bibleHistory, setBibleHistory] = useState<BibleHistoryItem[]>([]);
+  const [selectedBibleVerseId, setSelectedBibleVerseId] = useState<number | null>(null);
+  const [bibleRightTab, setBibleRightTab] = useState<'monitor' | 'bookmarks' | 'compare'>('monitor');
+  const bibleVerseRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const manualBiblePreviewPendingRef = useRef(false);
   const [bibleImportOpen, setBibleImportOpen] = useState(false);
   const [importFilename, setImportFilename] = useState('');
   const [importContent, setImportContent] = useState('');
@@ -2222,43 +2226,56 @@ export function EasyWorshipConsole() {
     buildSongPlaylistItem(song, { idPrefix: `pl-${Date.now()}-` });
 
   // Authentic EasyWorship Bible projection: load all visible verses (chapter or range) as slides starting at clicked verse
-  const versesToPlaylistItem = (list: BibleVerse[], startVerseId?: number): { item: PlaylistItem; startIndex: number } => {
-    const safeList = list.length > 0 ? list : [];
-    const first = safeList[0];
-    const last = safeList[safeList.length - 1];
-    const startIndex = startVerseId ? Math.max(0, safeList.findIndex((x) => x.id === startVerseId)) : 0;
+  const versesToPlaylistItem = useCallback(
+    (list: BibleVerse[], startVerseId?: number): { item: PlaylistItem; startIndex: number } => {
+      const safeList = list.length > 0 ? list : [];
+      const first = safeList[0];
+      const last = safeList[safeList.length - 1];
+      const startIndex = startVerseId ? Math.max(0, safeList.findIndex((x) => x.id === startVerseId)) : 0;
 
-    const rangeLabel =
-      first && last && first.bookName === last.bookName && first.chapter !== last.chapter
-        ? `${first.bookName} Pasal ${first.chapter}–${last.chapter}`
-        : first && last && first.bookName === last.bookName && first.chapter === last.chapter && first.verse !== last.verse
-        ? `${first.bookName} ${first.chapter}:${first.verse}-${last.verse}`
-        : first
-        ? `${first.bookName} ${first.chapter}:${first.verse}`
-        : 'Alkitab';
+      const rangeLabel =
+        first && last && first.bookName === last.bookName && first.chapter !== last.chapter
+          ? `${first.bookName} Pasal ${first.chapter}–${last.chapter}`
+          : first && last && first.bookName === last.bookName && first.chapter === last.chapter && first.verse !== last.verse
+          ? `${first.bookName} ${first.chapter}:${first.verse}-${last.verse}`
+          : first
+          ? `${first.bookName} ${first.chapter}:${first.verse}`
+          : 'Alkitab';
 
-    const item: PlaylistItem = {
-      id: `bible-${first?.versionId || 'tb'}-${first?.bookNumber || 0}-${first?.chapter || 0}-${Date.now()}`,
-      type: 'bible',
-      title: `${rangeLabel} (${first?.versionCode || 'TB'})`,
-      subtitle: first?.bookName || 'Alkitab',
-      backgroundUrl: '/src/assets/images/bg_worship_ocean_calm_1795844116168.jpg',
-      backgroundType: 'image',
-      slides: safeList.map((v) => {
-        const ref = `${v.bookName} ${v.chapter}:${v.verse}`;
-        return {
-          id: `slide-${v.versionId}-${v.id}`,
-          label: ref,
-          sectionType: 'scripture',
-          text: settings.bible.showVerseNumbers ? `${v.verse}. ${v.text}` : v.text,
-          lines: [v.text],
-          reference: ref,
-          bibleVersion: settings.bible.showVersionOnProjector ? v.versionCode || 'TB' : undefined,
-        };
-      }),
-    };
-    return { item, startIndex };
-  };
+      const isSameBookChapter = Boolean(
+        first && last && first.bookNumber === last.bookNumber && first.chapter === last.chapter
+      );
+      const deterministicId =
+        safeList.length === 0
+          ? 'bible-empty'
+          : isSameBookChapter
+          ? `bible-${first.versionId || 'tb'}-${first.bookNumber}-${first.chapter}-${first.verse}-${last.verse}`
+          : `bible-${first.versionId || 'tb'}-q-${first.id}-${last.id}-${safeList.length}`;
+
+      const item: PlaylistItem = {
+        id: deterministicId,
+        type: 'bible',
+        title: `${rangeLabel} (${first?.versionCode || 'TB'})`,
+        subtitle: first?.bookName || 'Alkitab',
+        backgroundUrl: '/src/assets/images/bg_worship_ocean_calm_1795844116168.jpg',
+        backgroundType: 'image',
+        slides: safeList.map((v) => {
+          const ref = `${v.bookName} ${v.chapter}:${v.verse}`;
+          return {
+            id: `slide-${v.versionId}-${v.id}`,
+            label: ref,
+            sectionType: 'scripture',
+            text: settings.bible.showVerseNumbers ? `${v.verse}. ${v.text}` : v.text,
+            lines: [v.text],
+            reference: ref,
+            bibleVersion: settings.bible.showVersionOnProjector ? v.versionCode || 'TB' : undefined,
+          };
+        }),
+      };
+      return { item, startIndex };
+    },
+    [settings.bible.showVerseNumbers, settings.bible.showVersionOnProjector]
+  );
 
   const applyBackground = (url: string, bgType: 'image' | 'video', target: 'preview' | 'live' | 'all') => {
     const clearSlideBg = (item: PlaylistItem): PlaylistItem => ({
@@ -3211,6 +3228,79 @@ export function EasyWorshipConsole() {
     return null;
   }, [bibleSearchQuery]);
 
+  const recordBibleSearchHistory = useCallback(
+    async (payload: {
+      versionId: string;
+      bookName: string;
+      chapter: number;
+      verse?: number;
+      queryText?: string;
+      historyType?: 'search' | 'reference' | 'read';
+      resultCount?: number;
+    }) => {
+      try {
+        await api.recordBibleHistory(payload);
+        const refreshed = await api.getBibleHistory();
+        setBibleHistory(refreshed);
+      } catch {
+        // Ignore transient history error
+      }
+    },
+    []
+  );
+
+  const dispatchBibleVerses = useCallback(
+    async (
+      list: BibleVerse[],
+      targetVerse?: BibleVerse | null,
+      options?: {
+        goLive?: boolean;
+        recordHistory?: boolean;
+        queryLabel?: string;
+        historyType?: 'search' | 'reference' | 'read';
+      }
+    ) => {
+      if (list.length === 0) return;
+      const chosen =
+        (targetVerse && list.find((x) => x.id === targetVerse.id)) ||
+        list[0];
+      setSelectedBibleVerseId(chosen.id);
+      const { item, startIndex } = versesToPlaylistItem(list, chosen.id);
+      sendPlaylistItemToPreview(item, startIndex);
+      setPreviewAnimNonce((n) => n + 1);
+
+      if (options?.goLive) {
+        if (liveState.isLiveLocked) {
+          notify('Preview Alkitab diperbarui. Live Output sedang terkunci (Locked).');
+        } else {
+          await sendItemDirectlyToLive(item, startIndex);
+          setLiveAnimNonce((n) => n + 1);
+        }
+      }
+
+      if (options?.recordHistory) {
+        void recordBibleSearchHistory({
+          versionId: chosen.versionId || selectedVersionId,
+          bookName: chosen.bookName,
+          chapter: chosen.chapter,
+          verse: chosen.verse,
+          queryText: options.queryLabel || `${chosen.bookName} ${chosen.chapter}:${chosen.verse}`,
+          historyType: options.historyType || 'reference',
+          resultCount: list.length,
+        });
+      }
+    },
+    [
+      liveState.isLiveLocked,
+      notify,
+      recordBibleSearchHistory,
+      selectedVersionId,
+      sendItemDirectlyToLive,
+      sendPlaylistItemToPreview,
+      versesToPlaylistItem,
+    ]
+  );
+
   useEffect(() => {
     const trimmed = bibleSearchQuery.trim();
     if (!trimmed) {
@@ -3248,13 +3338,17 @@ export function EasyWorshipConsole() {
           if (res.length > 0) {
             const verCode = res[0].versionCode || 'TB';
             setAiBibleSummary(`${parsedBibleQuickRef.verbose} (${verCode}) · ${res.length} ayat`);
+            await dispatchBibleVerses(res, res[0], { goLive: false });
           } else {
+            setSelectedBibleVerseId(null);
             setAiBibleSummary(`Tidak ditemukan ayat untuk ${parsedBibleQuickRef.verbose}.`);
           }
         } else if (res.length > 0) {
           const verCode = res[0].versionCode || 'TB';
           setAiBibleSummary(`Hasil teks cepat "${trimmed}" (${verCode}) · ${res.length} ayat ditemukan`);
+          await dispatchBibleVerses(res, res[0], { goLive: false });
         } else {
+          setSelectedBibleVerseId(null);
           setAiBibleSummary(`Tidak ada ayat yang cocok dengan "${trimmed}".`);
         }
       } catch {
@@ -3264,37 +3358,28 @@ export function EasyWorshipConsole() {
       }
     }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [bibleSearchQuery, parsedBibleQuickRef, selectedVersionId]);
-
-  const recordBibleSearchHistory = useCallback(
-    async (payload: {
-      versionId: string;
-      bookName: string;
-      chapter: number;
-      verse?: number;
-      queryText?: string;
-      historyType?: 'search' | 'reference' | 'read';
-      resultCount?: number;
-    }) => {
-      try {
-        await api.recordBibleHistory(payload);
-        const refreshed = await api.getBibleHistory();
-        setBibleHistory(refreshed);
-      } catch {
-        // Ignore transient history error
-      }
-    },
-    []
-  );
+  }, [bibleSearchQuery, dispatchBibleVerses, parsedBibleQuickRef, selectedVersionId]);
 
   const handleSearchBible = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const seq = ++bibleSearchSeqRef.current;
+    manualBiblePreviewPendingRef.current = false;
     setAiBibleSummary(null);
     setBibleSearchChapterFilter(null);
     const trimmed = bibleSearchQuery.trim();
     if (!trimmed) {
       setBibleSearchResults(null);
+      if (verses.length > 0) {
+        const currentTarget =
+          (selectedBibleVerseId != null ? verses.find((x) => x.id === selectedBibleVerseId) : undefined) ??
+          verses[0];
+        await dispatchBibleVerses(verses, currentTarget, {
+          goLive: true,
+          recordHistory: true,
+          queryLabel: `${currentTarget.bookName} ${currentTarget.chapter}:${currentTarget.verse}`,
+          historyType: 'reference',
+        });
+      }
       return;
     }
     setBibleLoading(true);
@@ -3302,8 +3387,21 @@ export function EasyWorshipConsole() {
       const res = await api.searchBible(trimmed, selectedVersionId);
       if (seq !== bibleSearchSeqRef.current) return;
       setBibleSearchResults(res);
-      if (parsedBibleQuickRef?.parsed.bookName) setSelectedBook(parsedBibleQuickRef.parsed.bookName);
-      if (parsedBibleQuickRef?.parsed.chapter) setSelectedChapter(parsedBibleQuickRef.parsed.chapter);
+      if (parsedBibleQuickRef) {
+        if (parsedBibleQuickRef.parsed.bookName) setSelectedBook(parsedBibleQuickRef.parsed.bookName);
+        if (parsedBibleQuickRef.parsed.chapter) setSelectedChapter(parsedBibleQuickRef.parsed.chapter);
+        if (parsedBibleQuickRef.parsed.verse) {
+          setBibleVerseStart(String(parsedBibleQuickRef.parsed.verse));
+          setBibleVerseEnd(
+            parsedBibleQuickRef.parsed.verseEnd
+              ? String(parsedBibleQuickRef.parsed.verseEnd)
+              : String(parsedBibleQuickRef.parsed.verse)
+          );
+        } else {
+          setBibleVerseStart('');
+          setBibleVerseEnd('');
+        }
+      }
       void recordBibleSearchHistory({
         versionId: selectedVersionId,
         bookName: res[0]?.bookName || parsedBibleQuickRef?.parsed.bookName || selectedBook,
@@ -3324,9 +3422,11 @@ export function EasyWorshipConsole() {
             ? `${first.bookName} Pasal ${first.chapter} Ayat ${first.verse}-${last.verse}`
             : `${first.bookName} Pasal ${first.chapter} Ayat ${first.verse}`);
         setAiBibleSummary(`${rangeText} (${first.versionCode || 'TB'}) · ${res.length} ayat`);
-        const { item } = versesToPlaylistItem(res);
-        sendPlaylistItemToPreview(item, 0);
+        const preferred =
+          selectedBibleVerseId != null ? res.find((x) => x.id === selectedBibleVerseId) : undefined;
+        await dispatchBibleVerses(res, preferred ?? res[0], { goLive: true });
       } else {
+        setSelectedBibleVerseId(null);
         setAiBibleSummary(`Tidak ditemukan ayat untuk "${trimmed}".`);
       }
     } catch (err) {
@@ -4087,6 +4187,110 @@ export function EasyWorshipConsole() {
     }
     return baseChapterOrFilteredVerses.filter((v) => v.verse <= verseEndNum);
   }, [baseChapterOrFilteredVerses, hasVerseRangeFilter, verseStartNum, verseEndNum]);
+
+  useEffect(() => {
+    if (visibleVerses.length === 0) return;
+    const stillVisible =
+      selectedBibleVerseId != null && visibleVerses.some((v) => v.id === selectedBibleVerseId);
+    if (!stillVisible) {
+      setSelectedBibleVerseId(visibleVerses[0].id);
+    }
+    if (bibleSearchResults || bibleLoading) return;
+    const v0 = visibleVerses[0];
+    if (v0.bookName !== selectedBook || v0.chapter !== selectedChapter) return;
+    if (!manualBiblePreviewPendingRef.current) return;
+    manualBiblePreviewPendingRef.current = false;
+    const target = stillVisible
+      ? visibleVerses.find((v) => v.id === selectedBibleVerseId) || v0
+      : v0;
+    void dispatchBibleVerses(visibleVerses, target, { goLive: false });
+  }, [
+    bibleLoading,
+    bibleSearchResults,
+    dispatchBibleVerses,
+    selectedBibleVerseId,
+    selectedBook,
+    selectedChapter,
+    visibleVerses,
+  ]);
+
+  const resolveFreshBibleVersesForManualEnter = useCallback(async (): Promise<BibleVerse[]> => {
+    if (bibleSearchResults && bibleSearchResults.length > 0) {
+      return visibleVerses.length > 0 ? visibleVerses : bibleSearchResults;
+    }
+    const matchesCurrentChapter =
+      !bibleLoading &&
+      verses.length > 0 &&
+      verses[0].bookName === selectedBook &&
+      verses[0].chapter === selectedChapter &&
+      (!selectedVersionId || verses[0].versionId === selectedVersionId);
+
+    const baseRows = matchesCurrentChapter
+      ? verses
+      : await api.getBibleVerses(selectedVersionId, selectedBook, selectedChapter);
+
+    if (!matchesCurrentChapter) {
+      setVerses(baseRows);
+    }
+
+    if (verseStartNum > 0 && verseEndNum > 0) {
+      const minV = Math.min(verseStartNum, verseEndNum);
+      const maxV = Math.max(verseStartNum, verseEndNum);
+      return baseRows.filter((v) => v.verse >= minV && v.verse <= maxV);
+    }
+    if (verseStartNum > 0) {
+      return baseRows.filter((v) => v.verse === verseStartNum);
+    }
+    if (verseEndNum > 0) {
+      return baseRows.filter((v) => v.verse <= verseEndNum);
+    }
+    return baseRows;
+  }, [
+    bibleLoading,
+    bibleSearchResults,
+    selectedBook,
+    selectedChapter,
+    selectedVersionId,
+    verseEndNum,
+    verseStartNum,
+    verses,
+    visibleVerses,
+  ]);
+
+  const triggerManualBibleEnterLive = useCallback(async () => {
+    manualBiblePreviewPendingRef.current = false;
+    try {
+      const targetList = await resolveFreshBibleVersesForManualEnter();
+      if (targetList.length === 0) {
+        notify(`Ayat tidak ditemukan untuk ${selectedBook} ${selectedChapter}.`);
+        return;
+      }
+      const targetVerse =
+        (selectedBibleVerseId != null
+          ? targetList.find((x) => x.id === selectedBibleVerseId)
+          : undefined) ?? targetList[0];
+      const vLast = targetList[targetList.length - 1];
+      const rangeStr =
+        vLast && vLast.verse !== targetVerse.verse
+          ? `${targetVerse.bookName} ${targetVerse.chapter}:${targetVerse.verse}-${vLast.verse}`
+          : `${targetVerse.bookName} ${targetVerse.chapter}:${targetVerse.verse}`;
+      await dispatchBibleVerses(targetList, targetVerse, {
+        goLive: true,
+        recordHistory: true,
+        queryLabel: rangeStr,
+        historyType: 'reference',
+      });
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Gagal menampilkan ayat ke Live Output');
+    }
+  }, [
+    dispatchBibleVerses,
+    notify,
+    resolveFreshBibleVersesForManualEnter,
+    selectedBibleVerseId,
+    selectedBook,
+    selectedChapter,
+  ]);
   const primaryStageLanUrl = `http://${stageLanInfo.lanIps[0] || '127.0.0.1'}:${stageLanInfo.port}/?view=stage`;
   const localStageBrowserUrl = `http://127.0.0.1:${stageLanInfo.port}/?view=stage`;
   const effectiveFontPx = previewState.typography.manualFontSize || previewState.typography.maxFontSize;
@@ -7806,686 +8010,1282 @@ export function EasyWorshipConsole() {
         )}
 
         {/* TAB 2: BIBLE & VOICE SEARCH */}
-        {activeTab === 'bible' && (
-          <div className="flex-1 min-h-0 flex flex-col p-3 gap-2.5 overflow-hidden">
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={selectedVersionId}
-                onChange={(e) => {
-                  setSelectedVersionId(e.target.value);
-                }}
-                className="h-8 rounded-lg border border-violet-400/25 bg-[#161034] text-violet-50 px-2.5 text-xs"
-              >
-                {versions.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.code} — {v.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={selectedBook}
-                onChange={(e) => {
-                  setSelectedBook(e.target.value);
-                  setSelectedChapter(1);
-                  setBibleVerseStart('');
-                  setBibleVerseEnd('');
-                  setBibleSearchResults(null);
-                  setAiBibleSummary(null);
-                }}
-                className="h-8 rounded-lg border border-violet-400/25 bg-[#161034] text-violet-50 px-2.5 text-xs"
-              >
-                {BIBLE_BOOKS.map((b) => (
-                  <option key={b.number} value={b.nameId}>
-                    {b.nameId}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={selectedChapter}
-                onChange={(e) => {
-                  setSelectedChapter(Number(e.target.value));
-                  setBibleVerseStart('');
-                  setBibleVerseEnd('');
-                  setBibleSearchResults(null);
-                  setAiBibleSummary(null);
-                }}
-                className="h-8 rounded-lg border border-violet-400/25 bg-[#161034] text-violet-50 px-2.5 text-xs w-24"
-              >
-                {Array.from({ length: currentBookMeta.chapters }, (_, i) => i + 1).map((ch) => (
-                  <option key={ch} value={ch}>
-                    Pasal {ch}
-                  </option>
-                ))}
-              </select>
-              <div
-                className="flex items-center rounded-lg border border-violet-400/25 bg-[#161034] h-8 px-1.5 gap-1 shrink-0"
-                title="Rentang Ayat (misal Ayat 1 s/d 10)"
-              >
-                <span className="text-[10px] font-medium text-violet-300/75 select-none">Ayat</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={176}
-                  inputMode="numeric"
-                  aria-label="Ayat awal"
-                  placeholder="1"
-                  value={bibleVerseStart}
+        {activeTab === 'bible' && (() => {
+          const activePreviewBibleSlide =
+            previewState.item?.type === 'bible'
+              ? previewState.item.slides?.[previewState.slideIndex] ?? null
+              : null;
+          const activeLiveBibleSlide =
+            liveState.item?.type === 'bible'
+              ? liveState.item.slides?.[liveState.slideIndex] ?? null
+              : null;
+          const fallbackSelectedVerse =
+            (selectedBibleVerseId != null
+              ? visibleVerses.find((v) => v.id === selectedBibleVerseId)
+              : undefined) ??
+            visibleVerses[0] ??
+            null;
+          const fallbackBibleDraft =
+            visibleVerses.length > 0 && fallbackSelectedVerse
+              ? versesToPlaylistItem(visibleVerses, fallbackSelectedVerse.id)
+              : null;
+          const biblePreviewItem =
+            previewState.item?.type === 'bible'
+              ? previewState.item
+              : fallbackBibleDraft?.item ?? null;
+          const biblePreviewSlideIdx =
+            previewState.item?.type === 'bible'
+              ? previewState.slideIndex
+              : fallbackBibleDraft?.startIndex ?? 0;
+          const biblePreviewSlide =
+            biblePreviewItem?.slides?.[biblePreviewSlideIdx] ?? null;
+          const bibleNextPreviewSlide =
+            biblePreviewItem?.slides?.[biblePreviewSlideIdx + 1] ?? null;
+          const biblePreviewTotal = biblePreviewItem?.slides?.length ?? 0;
+          const isPreviewReadyFallback = previewState.item?.type !== 'bible';
+
+          const isBibleCurrentlyLive = Boolean(
+            liveState.item?.type === 'bible' &&
+              biblePreviewItem &&
+              liveState.item.id === biblePreviewItem.id
+          );
+          const bibleLiveTotal = liveState.item?.slides?.length ?? 0;
+          const liveOutputStatusText = liveState.isLiveLocked
+            ? 'LOCKED'
+            : liveState.isBlackScreen
+            ? 'BLACK'
+            : liveState.isClearScreen
+            ? 'CLEAR'
+            : liveState.isLogoScreen
+            ? 'LOGO'
+            : liveState.isEmergencyScreen
+            ? 'DARURAT'
+            : liveState.item
+            ? 'LIVE'
+            : 'STANDBY';
+          const isLiveStreamingVisible = Boolean(
+            liveState.item &&
+              !liveState.isBlackScreen &&
+              !liveState.isClearScreen &&
+              !liveState.isLogoScreen &&
+              !liveState.isEmergencyScreen
+          );
+
+          const goPrevBibleSlide = () => {
+            if (isPreviewReadyFallback && visibleVerses.length > 0) {
+              const curIdx = fallbackSelectedVerse
+                ? visibleVerses.findIndex((x) => x.id === fallbackSelectedVerse.id)
+                : 0;
+              const prevV = visibleVerses[Math.max(0, curIdx - 1)];
+              if (prevV) void dispatchBibleVerses(visibleVerses, prevV, { goLive: false });
+              return;
+            }
+            if (!liveState.isLiveLocked && isBibleCurrentlyLive) {
+              const nextIdx = Math.max(0, liveState.slideIndex - 1);
+              const syncedVerse = visibleVerses[nextIdx];
+              if (syncedVerse) setSelectedBibleVerseId(syncedVerse.id);
+              void prevLiveSlide();
+              setLiveAnimNonce((n) => n + 1);
+            } else {
+              const nextIdx = Math.max(0, previewState.slideIndex - 1);
+              const syncedVerse = visibleVerses[nextIdx];
+              if (syncedVerse) setSelectedBibleVerseId(syncedVerse.id);
+              prevPreviewSlide();
+              setPreviewAnimNonce((n) => n + 1);
+            }
+          };
+
+          const goNextBibleSlide = () => {
+            if (isPreviewReadyFallback && visibleVerses.length > 0) {
+              const curIdx = fallbackSelectedVerse
+                ? visibleVerses.findIndex((x) => x.id === fallbackSelectedVerse.id)
+                : 0;
+              const nextV = visibleVerses[Math.min(visibleVerses.length - 1, curIdx + 1)];
+              if (nextV) void dispatchBibleVerses(visibleVerses, nextV, { goLive: false });
+              return;
+            }
+            if (!liveState.isLiveLocked && isBibleCurrentlyLive) {
+              const nextIdx = Math.min(Math.max(0, bibleLiveTotal - 1), liveState.slideIndex + 1);
+              const syncedVerse = visibleVerses[nextIdx];
+              if (syncedVerse) setSelectedBibleVerseId(syncedVerse.id);
+              void nextLiveSlide();
+              setLiveAnimNonce((n) => n + 1);
+            } else {
+              const nextIdx = Math.min(Math.max(0, biblePreviewTotal - 1), previewState.slideIndex + 1);
+              const syncedVerse = visibleVerses[nextIdx];
+              if (syncedVerse) setSelectedBibleVerseId(syncedVerse.id);
+              nextPreviewSlide();
+              setPreviewAnimNonce((n) => n + 1);
+            }
+          };
+
+          const goLiveFromBibleStudio = async () => {
+            if (liveState.isLiveLocked) {
+              notify('Live Output sedang terkunci (Locked). Buka kunci terlebih dahulu.');
+              return;
+            }
+            if (previewState.item?.type === 'bible') {
+              await takePreviewToLive();
+              setLiveAnimNonce((n) => n + 1);
+              return;
+            }
+            if (visibleVerses.length > 0) {
+              const targetV = fallbackSelectedVerse ?? visibleVerses[0];
+              await dispatchBibleVerses(visibleVerses, targetV, { goLive: true });
+            }
+          };
+
+          return (
+            <div className="flex-1 min-h-0 flex flex-col p-2.5 gap-2 overflow-hidden">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <select
+                  aria-label="Versi Alkitab"
+                  value={selectedVersionId}
                   onChange={(e) => {
-                    setBibleVerseStart(e.target.value);
+                    manualBiblePreviewPendingRef.current = true;
+                    setSelectedBibleVerseId(null);
+                    setSelectedVersionId(e.target.value);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      void triggerManualBibleEnterLive();
+                    }
+                  }}
+                  className="h-8 rounded-lg border border-violet-400/25 bg-[#161034] text-violet-50 px-2.5 text-xs"
+                >
+                  {versions.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.code} — {v.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Kitab Alkitab"
+                  value={selectedBook}
+                  onChange={(e) => {
+                    manualBiblePreviewPendingRef.current = true;
+                    setSelectedBibleVerseId(null);
+                    setSelectedBook(e.target.value);
+                    setSelectedChapter(1);
+                    setBibleVerseStart('');
+                    setBibleVerseEnd('');
                     setBibleSearchResults(null);
                     setAiBibleSummary(null);
                   }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && visibleVerses.length > 0) {
+                    if (e.key === 'Enter') {
                       e.preventDefault();
-                      const { item } = versesToPlaylistItem(visibleVerses);
-                      sendPlaylistItemToPreview(item, 0);
-                      const v0 = visibleVerses[0];
-                      const vLast = visibleVerses[visibleVerses.length - 1];
-                      void recordBibleSearchHistory({
-                        versionId: selectedVersionId,
-                        bookName: v0.bookName,
-                        chapter: v0.chapter,
-                        verse: v0.verse,
-                        queryText:
-                          vLast && vLast.verse !== v0.verse
-                            ? `${v0.bookName} ${v0.chapter}:${v0.verse}-${vLast.verse}`
-                            : `${v0.bookName} ${v0.chapter}:${v0.verse}`,
-                        historyType: 'reference',
-                        resultCount: visibleVerses.length,
-                      });
+                      e.stopPropagation();
+                      void triggerManualBibleEnterLive();
                     }
                   }}
-                  className="w-12 h-6 rounded bg-[#0D0920] border border-violet-400/20 text-center text-xs text-violet-50 font-mono tabular-nums outline-none focus:border-violet-400"
-                />
-                <span className="text-[11px] text-violet-300/60 select-none">–</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={176}
-                  inputMode="numeric"
-                  aria-label="Ayat akhir"
-                  placeholder="10"
-                  value={bibleVerseEnd}
+                  className="h-8 rounded-lg border border-violet-400/25 bg-[#161034] text-violet-50 px-2.5 text-xs"
+                >
+                  {BIBLE_BOOKS.map((b) => (
+                    <option key={b.number} value={b.nameId}>
+                      {b.nameId}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Pasal Alkitab"
+                  value={selectedChapter}
                   onChange={(e) => {
-                    setBibleVerseEnd(e.target.value);
+                    manualBiblePreviewPendingRef.current = true;
+                    setSelectedBibleVerseId(null);
+                    setSelectedChapter(Number(e.target.value));
+                    setBibleVerseStart('');
+                    setBibleVerseEnd('');
                     setBibleSearchResults(null);
                     setAiBibleSummary(null);
                   }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && visibleVerses.length > 0) {
+                    if (e.key === 'Enter') {
                       e.preventDefault();
-                      const { item } = versesToPlaylistItem(visibleVerses);
-                      sendPlaylistItemToPreview(item, 0);
-                      const v0 = visibleVerses[0];
-                      const vLast = visibleVerses[visibleVerses.length - 1];
-                      void recordBibleSearchHistory({
-                        versionId: selectedVersionId,
-                        bookName: v0.bookName,
-                        chapter: v0.chapter,
-                        verse: v0.verse,
-                        queryText:
-                          vLast && vLast.verse !== v0.verse
-                            ? `${v0.bookName} ${v0.chapter}:${v0.verse}-${vLast.verse}`
-                            : `${v0.bookName} ${v0.chapter}:${v0.verse}`,
-                        historyType: 'reference',
-                        resultCount: visibleVerses.length,
-                      });
+                      e.stopPropagation();
+                      void triggerManualBibleEnterLive();
                     }
                   }}
-                  className="w-12 h-6 rounded bg-[#0D0920] border border-violet-400/20 text-center text-xs text-violet-50 font-mono tabular-nums outline-none focus:border-violet-400"
-                />
-              </div>
-
-              <form onSubmit={(e) => void handleSearchBible(e)} className="flex-1 min-w-[220px] flex gap-1.5">
-                <div className="relative flex-1 min-w-0">
-                  <Search className="h-3.5 w-3.5 text-violet-300/65 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <Input
-                    value={bibleSearchQuery}
-                    onChange={(e) => setBibleSearchQuery(e.target.value)}
-                    placeholder='Ketik cepat: "yoh 1 1-10", "maz 23", atau kata ayat offline...'
-                    className="h-8 pl-8 pr-7 text-xs"
-                  />
-                  {bibleSearchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBibleSearchQuery('');
-                        setBibleSearchResults(null);
-                        setAiBibleSummary(null);
-                        setBibleSearchChapterFilter(null);
-                      }}
-                      aria-label="Bersihkan pencarian ayat"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-violet-300/60 hover:text-white"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-                <Button type="submit" size="sm" variant="secondary" className="h-8 text-xs whitespace-nowrap" disabled={bibleLoading}>
-                  {bibleLoading ? 'Mencari...' : 'Cari'}
-                </Button>
-              </form>
-
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-8 text-xs whitespace-nowrap"
-                disabled={syncingBook}
-                onClick={async () => {
-                  setSyncingBook(true);
-                  notify(`Menyimpan seluruh kitab ${selectedBook} ke cache offline SQLite...`);
-                  try {
-                    const res = await api.syncBibleBook(selectedVersionId, selectedBook);
-                    notify(`Kitab ${res.bookName} (${res.chaptersSynced}/${res.chaptersTotal} pasal) siap offline!`);
-                    const refreshed = await api.getBibleVerses(selectedVersionId, selectedBook, selectedChapter);
-                    setVerses(refreshed);
-                  } catch (err) {
-                    notify(err instanceof Error ? err.message : 'Gagal menyinkronkan kitab');
-                  } finally {
-                    setSyncingBook(false);
-                  }
-                }}
-                title="Unduh seluruh pasal kitab ini ke SQLite lokal"
-              >
-                <Download className="h-3.5 w-3.5 text-emerald-400" />
-                {syncingBook ? 'Menyimpan...' : 'Simpan Kitab'}
-              </Button>
-              <Button size="sm" variant="outline" className="h-8 text-xs whitespace-nowrap" onClick={() => setBibleImportOpen(true)}>
-                <FileUp className="h-3.5 w-3.5 text-sky-400" /> Impor
-              </Button>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <div className="flex items-center gap-1.5 rounded-lg border border-violet-400/25 bg-[#161034] px-2 h-8">
-                  <Palette className="h-3.5 w-3.5 text-amber-300 shrink-0" />
-                  <select
-                    aria-label="Pilih Tema Alkitab"
-                    value={settings.bibleTypography?.themeId || bibleThemes[0]?.id || ''}
+                  className="h-8 rounded-lg border border-violet-400/25 bg-[#161034] text-violet-50 px-2.5 text-xs w-24"
+                >
+                  {Array.from({ length: currentBookMeta.chapters }, (_, i) => i + 1).map((ch) => (
+                    <option key={ch} value={ch}>
+                      Pasal {ch}
+                    </option>
+                  ))}
+                </select>
+                <div
+                  className="flex items-center rounded-lg border border-violet-400/25 bg-[#161034] h-8 px-1.5 gap-1 shrink-0"
+                  title="Rentang Ayat (tekan Enter untuk langsung tampil di Preview & Live)"
+                >
+                  <span className="text-[10px] font-medium text-violet-300/75 select-none">Ayat</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={176}
+                    inputMode="numeric"
+                    aria-label="Ayat awal"
+                    placeholder="1"
+                    value={bibleVerseStart}
                     onChange={(e) => {
-                      const chosen = bibleThemes.find((t) => t.id === e.target.value);
-                      if (!chosen) return;
-                      void updateBibleTypography({ ...chosen.config });
-                      notify(`Tema Alkitab "${chosen.name}" diterapkan.`);
+                      manualBiblePreviewPendingRef.current = true;
+                      setSelectedBibleVerseId(null);
+                      setBibleVerseStart(e.target.value);
+                      setBibleSearchResults(null);
+                      setAiBibleSummary(null);
                     }}
-                    className="bg-transparent text-violet-50 text-xs outline-none cursor-pointer max-w-[175px]"
-                  >
-                    {bibleThemes.map((t) => (
-                      <option key={t.id} value={t.id} className="bg-[#161034]">
-                        Tema: {t.name}
-                      </option>
-                    ))}
-                  </select>
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        void triggerManualBibleEnterLive();
+                      }
+                    }}
+                    className="w-12 h-6 rounded bg-[#0D0920] border border-violet-400/20 text-center text-xs text-violet-50 font-mono tabular-nums outline-none focus:border-violet-400"
+                  />
+                  <span className="text-[11px] text-violet-300/60 select-none">–</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={176}
+                    inputMode="numeric"
+                    aria-label="Ayat akhir"
+                    placeholder="10"
+                    value={bibleVerseEnd}
+                    onChange={(e) => {
+                      manualBiblePreviewPendingRef.current = true;
+                      setSelectedBibleVerseId(null);
+                      setBibleVerseEnd(e.target.value);
+                      setBibleSearchResults(null);
+                      setAiBibleSummary(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        void triggerManualBibleEnterLive();
+                      }
+                    }}
+                    className="w-12 h-6 rounded bg-[#0D0920] border border-violet-400/20 text-center text-xs text-violet-50 font-mono tabular-nums outline-none focus:border-violet-400"
+                  />
                 </div>
+
+                <form onSubmit={(e) => void handleSearchBible(e)} className="flex-1 min-w-[220px] flex gap-1.5">
+                  <div className="relative flex-1 min-w-0">
+                    <Search className="h-3.5 w-3.5 text-violet-300/65 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Input
+                      aria-label="Cari ayat Alkitab"
+                      value={bibleSearchQuery}
+                      onChange={(e) => setBibleSearchQuery(e.target.value)}
+                      placeholder='Ketik cepat: "yoh 3 16", "maz 23", lalu Enter untuk Live...'
+                      className="h-8 pl-8 pr-7 text-xs"
+                    />
+                    {bibleSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBibleSearchQuery('');
+                          setBibleSearchResults(null);
+                          setAiBibleSummary(null);
+                          setBibleSearchChapterFilter(null);
+                        }}
+                        aria-label="Bersihkan pencarian ayat"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-violet-300/60 hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <Button type="submit" size="sm" variant="secondary" className="h-8 text-xs whitespace-nowrap" disabled={bibleLoading}>
+                    {bibleLoading ? 'Mencari...' : 'Cari / Live'}
+                  </Button>
+                </form>
 
                 <Button
-                  type="button"
                   size="sm"
                   variant="outline"
-                  className="h-8 px-2.5 text-xs whitespace-nowrap"
-                  onClick={() => openSettingsSection('bible_style')}
-                  title="Edit atau buat tema Alkitab dan atur ukuran huruf penuh layar"
-                >
-                  <Pencil className="h-3 w-3 text-violet-300" /> Edit Tema
-                </Button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const currentlyAutofit =
-                      settings.bibleTypography?.sizingMode === 'autofit' ||
-                      Boolean(settings.bibleTypography?.autoFitFullScreen);
-                    if (currentlyAutofit) {
-                      const sz = Math.max(88, settings.bibleTypography?.fontSize || 96);
-                      void updateBibleTypography({
-                        sizingMode: 'uniform',
-                        autoFitFullScreen: false,
-                        lockFontSize: true,
-                        fontSize: sz,
-                        manualFontSize: sz,
-                      });
-                      notify(`Ukuran Alkitab konsisten (${sz}px).`);
-                    } else {
-                      void updateBibleTypography({
-                        sizingMode: 'autofit',
-                        autoFitFullScreen: true,
-                        lockFontSize: settings.bibleTypography?.lockFontSize !== false,
-                        manualFontSize: null,
-                        safeAreaPaddingPct: Math.min(settings.bibleTypography?.safeAreaPaddingPct ?? 5, 5),
-                      });
-                      notify('Huruf Alkitab diatur otomatis memenuhi layar penuh.');
+                  className="h-8 text-xs whitespace-nowrap"
+                  disabled={syncingBook}
+                  onClick={async () => {
+                    setSyncingBook(true);
+                    notify(`Menyimpan seluruh kitab ${selectedBook} ke cache offline SQLite...`);
+                    try {
+                      const res = await api.syncBibleBook(selectedVersionId, selectedBook);
+                      notify(`Kitab ${res.bookName} (${res.chaptersSynced}/${res.chaptersTotal} pasal) siap offline!`);
+                      const refreshed = await api.getBibleVerses(selectedVersionId, selectedBook, selectedChapter);
+                      setVerses(refreshed);
+                    } catch (err) {
+                      notify(err instanceof Error ? err.message : 'Gagal menyinkronkan kitab');
+                    } finally {
+                      setSyncingBook(false);
                     }
                   }}
-                  title="Paskan ukuran huruf ayat agar memenuhi layar secara konsisten"
-                  className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                    settings.bibleTypography?.sizingMode === 'autofit' ||
-                    settings.bibleTypography?.autoFitFullScreen
-                      ? 'border-violet-400 bg-violet-600/35 text-white'
-                      : 'border-violet-400/25 bg-[#161034] text-violet-200 hover:text-white'
-                  }`}
+                  title="Unduh seluruh pasal kitab ini ke SQLite lokal"
                 >
-                  <Maximize2 className="h-3 w-3" /> Paskan Layar
-                </button>
+                  <Download className="h-3.5 w-3.5 text-emerald-400" />
+                  {syncingBook ? 'Menyimpan...' : 'Simpan Kitab'}
+                </Button>
+                <Button size="sm" variant="outline" className="h-8 text-xs whitespace-nowrap" onClick={() => setBibleImportOpen(true)}>
+                  <FileUp className="h-3.5 w-3.5 text-sky-400" /> Impor
+                </Button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 rounded-lg border border-violet-400/25 bg-[#161034] px-2 h-8">
+                    <Palette className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+                    <select
+                      aria-label="Pilih Tema Alkitab"
+                      value={settings.bibleTypography?.themeId || bibleThemes[0]?.id || ''}
+                      onChange={(e) => {
+                        const chosen = bibleThemes.find((t) => t.id === e.target.value);
+                        if (!chosen) return;
+                        void updateBibleTypography({ ...chosen.config });
+                        notify(`Tema Alkitab "${chosen.name}" diterapkan.`);
+                      }}
+                      className="bg-transparent text-violet-50 text-xs outline-none cursor-pointer max-w-[175px]"
+                    >
+                      {bibleThemes.map((t) => (
+                        <option key={t.id} value={t.id} className="bg-[#161034]">
+                          Tema: {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                <div className="inline-flex items-center rounded-lg border border-violet-400/25 bg-[#161034] h-8 overflow-hidden">
-                  <button
-                    type="button"
-                    aria-label="Perkecil font Alkitab"
-                    onClick={() => {
-                      const cur = settings.bibleTypography?.fontSize || 96;
-                      const next = Math.max(44, cur - 8);
-                      void updateBibleTypography({
-                        sizingMode: 'uniform',
-                        autoFitFullScreen: false,
-                        lockFontSize: true,
-                        fontSize: next,
-                        manualFontSize: next,
-                      });
-                    }}
-                    className="h-full px-2 text-xs font-semibold text-violet-200 hover:text-white hover:bg-violet-500/20 cursor-pointer"
-                  >
-                    A-
-                  </button>
-                  <span className="px-1.5 text-[11px] font-mono tabular-nums text-violet-200/80 border-x border-violet-400/15">
-                    {settings.bibleTypography?.sizingMode === 'autofit' ||
-                    settings.bibleTypography?.autoFitFullScreen
-                      ? 'Full'
-                      : `${settings.bibleTypography?.fontSize || 96}px`}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Perbesar font Alkitab"
-                    onClick={() => {
-                      const cur = settings.bibleTypography?.fontSize || 96;
-                      const next = Math.min(180, cur + 8);
-                      void updateBibleTypography({
-                        sizingMode: 'uniform',
-                        autoFitFullScreen: false,
-                        lockFontSize: true,
-                        fontSize: next,
-                        manualFontSize: next,
-                      });
-                    }}
-                    className="h-full px-2 text-xs font-semibold text-violet-200 hover:text-white hover:bg-violet-500/20 cursor-pointer"
-                  >
-                    A+
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {parsedBibleQuickRef && (
-              <div className="rounded-xl border border-violet-400/35 bg-violet-950/35 px-3 py-1.5 text-xs text-violet-100 flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  Terbaca cepat:{' '}
-                  <strong className="font-semibold text-violet-200">
-                    {parsedBibleQuickRef.verbose}
-                  </strong>
-                  {bibleLoading ? ' · Memuat...' : ' · Tekan Enter untuk kirim ke Preview'}
-                </span>
-                {allSearchOrChapterVerses.length > 0 && (
                   <Button
                     type="button"
                     size="sm"
-                    variant="secondary"
-                    className="h-6 px-2 text-[10px] whitespace-nowrap"
+                    variant="outline"
+                    className="h-8 px-2.5 text-xs whitespace-nowrap"
+                    onClick={() => openSettingsSection('bible_style')}
+                    title="Edit atau buat tema Alkitab dan atur ukuran huruf penuh layar"
+                  >
+                    <Pencil className="h-3 w-3 text-violet-300" /> Edit Tema
+                  </Button>
+
+                  <button
+                    type="button"
                     onClick={() => {
-                      const { item } = versesToPlaylistItem(allSearchOrChapterVerses);
-                      sendPlaylistItemToPreview(item, 0);
-                      const v0 = allSearchOrChapterVerses[0];
-                      if (v0) {
-                        void recordBibleSearchHistory({
-                          versionId: selectedVersionId,
-                          bookName: v0.bookName,
-                          chapter: v0.chapter,
-                          verse: v0.verse,
-                          queryText: bibleSearchQuery.trim() || parsedBibleQuickRef.verbose,
-                          historyType: 'reference',
-                          resultCount: allSearchOrChapterVerses.length,
+                      const currentlyAutofit =
+                        settings.bibleTypography?.sizingMode === 'autofit' ||
+                        Boolean(settings.bibleTypography?.autoFitFullScreen);
+                      if (currentlyAutofit) {
+                        const sz = Math.max(88, settings.bibleTypography?.fontSize || 96);
+                        void updateBibleTypography({
+                          sizingMode: 'uniform',
+                          autoFitFullScreen: false,
+                          lockFontSize: true,
+                          fontSize: sz,
+                          manualFontSize: sz,
                         });
+                        notify(`Ukuran Alkitab konsisten (${sz}px).`);
+                      } else {
+                        void updateBibleTypography({
+                          sizingMode: 'autofit',
+                          autoFitFullScreen: true,
+                          lockFontSize: settings.bibleTypography?.lockFontSize !== false,
+                          manualFontSize: null,
+                          safeAreaPaddingPct: Math.min(settings.bibleTypography?.safeAreaPaddingPct ?? 5, 5),
+                        });
+                        notify('Huruf Alkitab diatur otomatis memenuhi layar penuh.');
                       }
                     }}
+                    title="Paskan ukuran huruf ayat agar memenuhi layar secara konsisten"
+                    className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                      settings.bibleTypography?.sizingMode === 'autofit' ||
+                      settings.bibleTypography?.autoFitFullScreen
+                        ? 'border-violet-400 bg-violet-600/35 text-white'
+                        : 'border-violet-400/25 bg-[#161034] text-violet-200 hover:text-white'
+                    }`}
                   >
-                    Preview {parsedBibleQuickRef.verbose}
-                  </Button>
-                )}
-              </div>
-            )}
+                    <Maximize2 className="h-3 w-3" /> Paskan Layar
+                  </button>
 
-            {(aiBibleSummary || bibleSearchResults || hasVerseRangeFilter) && (
-              <div className="rounded-xl border border-sky-400/35 bg-sky-950/30 px-3 py-2 text-xs text-sky-100 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium">
-                    {aiBibleSummary ||
-                      (hasVerseRangeFilter
-                        ? `${selectedBook} Pasal ${selectedChapter} Ayat ${
-                            verseStartNum > 0 && verseEndNum > 0
-                              ? `${Math.min(verseStartNum, verseEndNum)}-${Math.max(verseStartNum, verseEndNum)}`
-                              : verseStartNum > 0
-                              ? verseStartNum
-                              : `1-${verseEndNum}`
-                          } (${visibleVerses.length} ayat)`
-                        : `Hasil pencarian (${visibleVerses.length} ayat)`)}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    {visibleVerses.length > 0 && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-6 px-2 text-[10px] whitespace-nowrap"
-                          onClick={() => {
-                            const { item } = versesToPlaylistItem(visibleVerses);
-                            sendPlaylistItemToPreview(item, 0);
-                          }}
-                        >
-                          Preview Semua
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="h-6 px-2 text-[10px] whitespace-nowrap"
-                          onClick={() => {
-                            const { item } = versesToPlaylistItem(visibleVerses);
-                            void addToPlaylist(item);
-                          }}
-                        >
-                          + Playlist
-                        </Button>
-                      </>
-                    )}
+                  <div className="inline-flex items-center rounded-lg border border-violet-400/25 bg-[#161034] h-8 overflow-hidden">
                     <button
                       type="button"
+                      aria-label="Perkecil font Alkitab"
                       onClick={() => {
-                        setBibleVerseStart('');
-                        setBibleVerseEnd('');
-                        setBibleSearchResults(null);
-                        setBibleSearchChapterFilter(null);
-                        setAiBibleSummary(null);
+                        const cur = settings.bibleTypography?.fontSize || 96;
+                        const next = Math.max(44, cur - 8);
+                        void updateBibleTypography({
+                          sizingMode: 'uniform',
+                          autoFitFullScreen: false,
+                          lockFontSize: true,
+                          fontSize: next,
+                          manualFontSize: next,
+                        });
                       }}
-                      className="text-[11px] text-violet-200 hover:text-white px-1.5"
+                      className="h-full px-2 text-xs font-semibold text-violet-200 hover:text-white hover:bg-violet-500/20 cursor-pointer"
                     >
-                      Reset
+                      A-
+                    </button>
+                    <span className="px-1.5 text-[11px] font-mono tabular-nums text-violet-200/80 border-x border-violet-400/15">
+                      {settings.bibleTypography?.sizingMode === 'autofit' ||
+                      settings.bibleTypography?.autoFitFullScreen
+                        ? 'Full'
+                        : `${settings.bibleTypography?.fontSize || 96}px`}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Perbesar font Alkitab"
+                      onClick={() => {
+                        const cur = settings.bibleTypography?.fontSize || 96;
+                        const next = Math.min(180, cur + 8);
+                        void updateBibleTypography({
+                          sizingMode: 'uniform',
+                          autoFitFullScreen: false,
+                          lockFontSize: true,
+                          fontSize: next,
+                          manualFontSize: next,
+                        });
+                      }}
+                      className="h-full px-2 text-xs font-semibold text-violet-200 hover:text-white hover:bg-violet-500/20 cursor-pointer"
+                    >
+                      A+
                     </button>
                   </div>
                 </div>
+              </div>
 
-                {searchResultChapters.length > 1 && (
-                  <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pt-0.5">
-                    <span className="text-[10px] text-violet-200/70 mr-1 shrink-0">Lompat Pasal:</span>
-                    <button
-                      type="button"
-                      onClick={() => setBibleSearchChapterFilter(null)}
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap ${
-                        bibleSearchChapterFilter === null
-                          ? 'bg-violet-600 text-white'
-                          : 'bg-[#161034] text-violet-200 border border-violet-400/20'
-                      }`}
-                    >
-                      Semua ({bibleSearchResults?.length || 0})
-                    </button>
-                    {searchResultChapters.map((ch) => (
-                      <button
-                        key={ch}
+              {parsedBibleQuickRef && (
+                <div className="rounded-xl border border-violet-400/35 bg-violet-950/35 px-3 py-1.5 text-xs text-violet-100 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                  <span>
+                    Terbaca cepat:{' '}
+                    <strong className="font-semibold text-violet-200">
+                      {parsedBibleQuickRef.verbose}
+                    </strong>
+                    {bibleLoading ? ' · Memuat...' : ' · Tekan Enter untuk tampil di Preview & Live'}
+                  </span>
+                  {allSearchOrChapterVerses.length > 0 && (
+                    <div className="flex items-center gap-1.5">
+                      <Button
                         type="button"
-                        onClick={() => setBibleSearchChapterFilter(ch)}
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-medium whitespace-nowrap ${
-                          bibleSearchChapterFilter === ch
+                        size="sm"
+                        variant="outline"
+                        className="h-6 px-2 text-[10px] whitespace-nowrap"
+                        onClick={() => {
+                          void dispatchBibleVerses(allSearchOrChapterVerses, allSearchOrChapterVerses[0], {
+                            goLive: false,
+                            recordHistory: true,
+                            queryLabel: bibleSearchQuery.trim() || parsedBibleQuickRef.verbose,
+                            historyType: 'reference',
+                          });
+                        }}
+                      >
+                        Preview {parsedBibleQuickRef.verbose}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="live"
+                        className="h-6 px-2 text-[10px] whitespace-nowrap"
+                        onClick={() => {
+                          void dispatchBibleVerses(allSearchOrChapterVerses, allSearchOrChapterVerses[0], {
+                            goLive: true,
+                            recordHistory: true,
+                            queryLabel: bibleSearchQuery.trim() || parsedBibleQuickRef.verbose,
+                            historyType: 'reference',
+                          });
+                        }}
+                      >
+                        <Send className="h-2.5 w-2.5" /> Live
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(aiBibleSummary || bibleSearchResults || hasVerseRangeFilter) && (
+                <div className="rounded-xl border border-sky-400/35 bg-sky-950/30 px-3 py-1.5 text-xs text-sky-100 space-y-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">
+                      {aiBibleSummary ||
+                        (hasVerseRangeFilter
+                          ? `${selectedBook} Pasal ${selectedChapter} Ayat ${
+                              verseStartNum > 0 && verseEndNum > 0
+                                ? `${Math.min(verseStartNum, verseEndNum)}-${Math.max(verseStartNum, verseEndNum)}`
+                                : verseStartNum > 0
+                                ? verseStartNum
+                                : `1-${verseEndNum}`
+                            } (${visibleVerses.length} ayat)`
+                          : `Hasil pencarian (${visibleVerses.length} ayat)`)}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      {visibleVerses.length > 0 && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-6 px-2 text-[10px] whitespace-nowrap"
+                            onClick={() => {
+                              void dispatchBibleVerses(visibleVerses, visibleVerses[0], { goLive: false });
+                            }}
+                          >
+                            Preview Semua
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="live"
+                            className="h-6 px-2 text-[10px] whitespace-nowrap"
+                            onClick={() => {
+                              void dispatchBibleVerses(
+                                visibleVerses,
+                                fallbackSelectedVerse ?? visibleVerses[0],
+                                { goLive: true }
+                              );
+                            }}
+                          >
+                            <Send className="h-2.5 w-2.5" /> Live
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="h-6 px-2 text-[10px] whitespace-nowrap"
+                            onClick={() => {
+                              const { item } = versesToPlaylistItem(visibleVerses);
+                              void addToPlaylist(item);
+                            }}
+                          >
+                            + Playlist
+                          </Button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBibleVerseStart('');
+                          setBibleVerseEnd('');
+                          setBibleSearchResults(null);
+                          setBibleSearchChapterFilter(null);
+                          setAiBibleSummary(null);
+                        }}
+                        className="text-[11px] text-violet-200 hover:text-white px-1.5"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  </div>
+
+                  {searchResultChapters.length > 1 && (
+                    <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pt-0.5">
+                      <span className="text-[10px] text-violet-200/70 mr-1 shrink-0">Lompat Pasal:</span>
+                      <button
+                        type="button"
+                        onClick={() => setBibleSearchChapterFilter(null)}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-medium whitespace-nowrap ${
+                          bibleSearchChapterFilter === null
                             ? 'bg-violet-600 text-white'
                             : 'bg-[#161034] text-violet-200 border border-violet-400/20'
                         }`}
                       >
-                        Ps {ch}
+                        Semua ({bibleSearchResults?.length || 0})
                       </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-2.5 overflow-y-auto md:overflow-hidden">
-              <div className="md:col-span-8 min-h-[220px] md:min-h-0 overflow-y-auto space-y-1.5 pr-1">
-                {visibleVerses.map((v) => (
-                  <div
-                    key={`${v.versionId}-${v.id}`}
-                    onClick={() => {
-                      const { item, startIndex } = versesToPlaylistItem(visibleVerses, v.id);
-                      sendPlaylistItemToPreview(item, startIndex);
-                      if (bibleSearchQuery.trim()) {
-                        void recordBibleSearchHistory({
-                          versionId: selectedVersionId,
-                          bookName: v.bookName,
-                          chapter: v.chapter,
-                          verse: v.verse,
-                          queryText: bibleSearchQuery.trim(),
-                          historyType: parsedBibleQuickRef ? 'reference' : 'search',
-                          resultCount: visibleVerses.length,
-                        });
-                      }
-                    }}
-                    className="rounded-xl border border-violet-400/15 bg-[#130D2B]/75 hover:border-violet-400/50 cursor-pointer p-2.5 flex items-start justify-between gap-3 transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <span className="text-[11px] font-semibold text-violet-300 tabular-nums">
-                        {v.bookName} {v.chapter}:{v.verse} ({v.versionCode || 'TB'})
-                      </span>
-                      <p className="text-xs text-violet-50 mt-0.5 leading-relaxed">{v.text}</p>
+                      {searchResultChapters.map((ch) => (
+                        <button
+                          key={ch}
+                          type="button"
+                          onClick={() => setBibleSearchChapterFilter(ch)}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-medium whitespace-nowrap ${
+                            bibleSearchChapterFilter === ch
+                              ? 'bg-violet-600 text-white'
+                              : 'bg-[#161034] text-violet-200 border border-violet-400/20'
+                          }`}
+                        >
+                          Ps {ch}
+                        </button>
+                      ))}
                     </div>
-                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-6 px-2 text-[10px]"
+                  )}
+                </div>
+              )}
+
+              <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-2.5 overflow-y-auto md:overflow-hidden">
+                {/* Left: Verse List (Keyboard & Mouse Interactive) */}
+                <div
+                  role="listbox"
+                  aria-label="Daftar Ayat Alkitab"
+                  className="md:col-span-7 min-h-[220px] md:min-h-0 overflow-y-auto space-y-1.5 pr-1"
+                >
+                  {visibleVerses.map((v, idx) => {
+                    const slideIdForVerse = `slide-${v.versionId}-${v.id}`;
+                    const refStr = `${v.bookName} ${v.chapter}:${v.verse}`;
+                    const isSelected = selectedBibleVerseId === v.id;
+                    const isPreviewRow =
+                      activePreviewBibleSlide?.id === slideIdForVerse ||
+                      activePreviewBibleSlide?.reference === refStr;
+                    const isLiveRow =
+                      activeLiveBibleSlide?.id === slideIdForVerse ||
+                      activeLiveBibleSlide?.reference === refStr;
+
+                    return (
+                      <div
+                        key={`${v.versionId}-${v.id}`}
+                        ref={(el) => {
+                          bibleVerseRefs.current[v.id] = el;
+                        }}
+                        role="option"
+                        aria-selected={isSelected}
+                        tabIndex={0}
                         onClick={() => {
-                          const { item, startIndex } = versesToPlaylistItem(visibleVerses, v.id);
-                          sendPlaylistItemToPreview(item, startIndex);
-                          if (bibleSearchQuery.trim()) {
-                            void recordBibleSearchHistory({
-                              versionId: selectedVersionId,
-                              bookName: v.bookName,
-                              chapter: v.chapter,
-                              verse: v.verse,
-                              queryText: bibleSearchQuery.trim(),
+                          void dispatchBibleVerses(visibleVerses, v, {
+                            goLive: false,
+                            recordHistory: Boolean(bibleSearchQuery.trim()),
+                            queryLabel: bibleSearchQuery.trim() || refStr,
+                            historyType: parsedBibleQuickRef ? 'reference' : 'search',
+                          });
+                        }}
+                        onDoubleClick={() => {
+                          void dispatchBibleVerses(visibleVerses, v, {
+                            goLive: true,
+                            recordHistory: Boolean(bibleSearchQuery.trim()),
+                            queryLabel: bibleSearchQuery.trim() || refStr,
+                            historyType: parsedBibleQuickRef ? 'reference' : 'search',
+                          });
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            void dispatchBibleVerses(visibleVerses, v, {
+                              goLive: true,
+                              recordHistory: Boolean(bibleSearchQuery.trim()),
+                              queryLabel: bibleSearchQuery.trim() || refStr,
                               historyType: parsedBibleQuickRef ? 'reference' : 'search',
-                              resultCount: visibleVerses.length,
                             });
+                          } else if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const nextVerse = visibleVerses[Math.min(visibleVerses.length - 1, idx + 1)];
+                            if (nextVerse) {
+                              void dispatchBibleVerses(visibleVerses, nextVerse, { goLive: false });
+                              const el = bibleVerseRefs.current[nextVerse.id];
+                              el?.focus();
+                              el?.scrollIntoView({ block: 'nearest' });
+                            }
+                          } else if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const prevVerse = visibleVerses[Math.max(0, idx - 1)];
+                            if (prevVerse) {
+                              void dispatchBibleVerses(visibleVerses, prevVerse, { goLive: false });
+                              const el = bibleVerseRefs.current[prevVerse.id];
+                              el?.focus();
+                              el?.scrollIntoView({ block: 'nearest' });
+                            }
+                          } else if (e.key === 'ArrowRight') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            goNextBibleSlide();
+                          } else if (e.key === 'ArrowLeft') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            goPrevBibleSlide();
                           }
                         }}
+                        className={`rounded-xl border cursor-pointer p-2.5 flex items-start justify-between gap-2.5 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
+                          isLiveRow
+                            ? 'border-emerald-400/70 bg-emerald-950/25'
+                            : isSelected || isPreviewRow
+                            ? 'border-violet-400/75 bg-violet-950/35'
+                            : 'border-violet-400/15 bg-[#130D2B]/75 hover:border-violet-400/45'
+                        }`}
                       >
-                        Preview
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="h-6 px-2 text-[10px]"
-                        onClick={() => {
-                          const { item } = versesToPlaylistItem([v]);
-                          void addToPlaylist(item);
-                        }}
-                      >
-                        + Playlist
-                      </Button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const cmp = await api.compareBibleVerse(v.bookName, v.chapter, v.verse);
-                          setCompareVerses(cmp);
-                        }}
-                        className="p-1 text-violet-300/70 hover:text-sky-400"
-                        title="Bandingkan Terjemahan"
-                      >
-                        <Columns2 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await api.addBibleBookmark({
-                            versionId: v.versionId,
-                            bookName: v.bookName,
-                            chapter: v.chapter,
-                            verse: v.verse,
-                            highlightColor: '#8b5cf6',
-                            note: 'Bookmark konsol',
-                          });
-                          setBookmarks(await api.getBibleBookmarks());
-                          notify('Bookmark disimpan.');
-                        }}
-                        className="p-1 text-violet-300/70 hover:text-violet-200"
-                        title="Bookmark Ayat"
-                      >
-                        <Bookmark className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-                {bibleLoading && visibleVerses.length === 0 && (
-                  <p className="text-xs text-violet-300 py-6 text-center">
-                    Mengambil pasal {selectedBook} {selectedChapter} dari Alkitab API (TB) &amp; menyimpan ke cache offline...
-                  </p>
-                )}
-                {!bibleLoading && visibleVerses.length === 0 && (
-                  <p className="text-xs text-violet-200/60 py-6 text-center">
-                    Belum ada ayat untuk pasal/pencarian ini. Gunakan pencarian cepat (mis. &quot;Mazmur 23:1-6&quot;) atau Impor Alkitab.
-                  </p>
-                )}
-              </div>
-
-              <div className="md:col-span-4 rounded-xl border border-violet-400/15 bg-[#100A24]/70 p-2.5 min-h-[120px] md:min-h-0 overflow-y-auto space-y-2">
-                {compareVerses.length > 0 ? (
-                  <>
-                    <div className="flex items-center justify-between">
-                      <p className="text-[11px] font-semibold text-sky-300">Perbandingan Versi</p>
-                      <button
-                        type="button"
-                        onClick={() => setCompareVerses([])}
-                        className="text-[10px] text-violet-300 hover:text-white"
-                      >
-                        Tutup
-                      </button>
-                    </div>
-                    {compareVerses.map((c) => (
-                      <div key={c.id} className="text-xs border-b border-violet-400/15 pb-1.5">
-                        <span className="font-semibold text-violet-300">{c.versionCode}: </span>
-                        <span className="text-violet-100">{c.text}</span>
-                      </div>
-                    ))}
-                  </>
-                ) : (
-                  <>
-                    <p className="text-[11px] font-semibold text-violet-300">
-                      Bookmark Ayat ({bookmarks.length})
-                    </p>
-                    {bookmarks.slice(0, 6).map((b) => (
-                      <div
-                        key={b.id}
-                        className="text-xs border-b border-violet-400/15 pb-1.5 flex items-center justify-between gap-2"
-                      >
-                        <span className="text-violet-100 truncate">
-                          {b.bookName} {b.chapter}:{b.verse}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedBook(b.bookName);
-                            setSelectedChapter(b.chapter);
-                            setBibleSearchResults(null);
-                          }}
-                          className="text-[10px] text-violet-300 hover:text-white hover:underline"
-                        >
-                          Buka
-                        </button>
-                      </div>
-                    ))}
-
-                    <div className="pt-2 border-t border-violet-400/15 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-[11px] font-semibold text-violet-300 flex items-center gap-1.5">
-                          <History className="h-3 w-3" /> Riwayat Pencarian ({bibleHistory.length})
-                        </p>
-                        {bibleHistory.length > 0 && (
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            <span className="font-semibold text-violet-300 tabular-nums">
+                              {refStr} ({v.versionCode || 'TB'})
+                            </span>
+                            {(isLiveRow || isPreviewRow || isSelected) && (
+                              <span className="text-[10px] font-medium text-violet-200/80">
+                                {[
+                                  isLiveRow ? 'Live' : null,
+                                  isPreviewRow ? 'Preview' : isSelected ? 'Dipilih' : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-violet-50 mt-0.5 leading-relaxed">{v.text}</p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-6 px-2 text-[10px]"
+                            onClick={() => {
+                              void dispatchBibleVerses(visibleVerses, v, {
+                                goLive: false,
+                                recordHistory: Boolean(bibleSearchQuery.trim()),
+                                queryLabel: bibleSearchQuery.trim() || refStr,
+                                historyType: parsedBibleQuickRef ? 'reference' : 'search',
+                              });
+                            }}
+                          >
+                            Preview
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="live"
+                            className="h-6 px-2 text-[10px]"
+                            title="Tayangkan ayat ini ke Preview & Live Output (Enter)"
+                            onClick={() => {
+                              void dispatchBibleVerses(visibleVerses, v, {
+                                goLive: true,
+                                recordHistory: Boolean(bibleSearchQuery.trim()),
+                                queryLabel: bibleSearchQuery.trim() || refStr,
+                                historyType: parsedBibleQuickRef ? 'reference' : 'search',
+                              });
+                            }}
+                          >
+                            <Send className="h-2.5 w-2.5" /> Live
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="h-6 px-2 text-[10px]"
+                            onClick={() => {
+                              const { item } = versesToPlaylistItem([v]);
+                              void addToPlaylist(item);
+                            }}
+                          >
+                            + Playlist
+                          </Button>
                           <button
                             type="button"
                             onClick={async () => {
-                              await api.clearBibleHistory();
-                              setBibleHistory([]);
-                              notify('Semua riwayat pencarian ayat dihapus.');
+                              const cmp = await api.compareBibleVerse(v.bookName, v.chapter, v.verse);
+                              setCompareVerses(cmp);
+                              setBibleRightTab('compare');
                             }}
-                            className="text-[10px] text-rose-400 hover:text-rose-300 whitespace-nowrap"
+                            className="p-1 text-violet-300/70 hover:text-sky-400"
+                            title="Bandingkan Terjemahan"
                           >
-                            Hapus Semua
+                            <Columns2 className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.addBibleBookmark({
+                                versionId: v.versionId,
+                                bookName: v.bookName,
+                                chapter: v.chapter,
+                                verse: v.verse,
+                                highlightColor: '#8b5cf6',
+                                note: 'Bookmark konsol',
+                              });
+                              setBookmarks(await api.getBibleBookmarks());
+                              notify('Bookmark disimpan.');
+                            }}
+                            className="p-1 text-violet-300/70 hover:text-violet-200"
+                            title="Bookmark Ayat"
+                          >
+                            <Bookmark className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {bibleLoading && visibleVerses.length === 0 && (
+                    <p className="text-xs text-violet-300 py-6 text-center">
+                      Mengambil pasal {selectedBook} {selectedChapter} dari Alkitab API (TB) &amp; menyimpan ke cache offline...
+                    </p>
+                  )}
+                  {!bibleLoading && visibleVerses.length === 0 && (
+                    <p className="text-xs text-violet-200/60 py-6 text-center">
+                      Belum ada ayat untuk pasal/pencarian ini. Gunakan pencarian cepat (mis. &quot;Mazmur 23:1-6&quot;) atau Impor Alkitab.
+                    </p>
+                  )}
+                </div>
+
+                {/* Right: Dedicated Bible Preview & Live Output Studio + Bookmarks & Compare */}
+                <div className="md:col-span-5 rounded-xl border border-violet-400/20 bg-[#100A24]/75 p-2.5 min-h-[260px] md:min-h-0 flex flex-col gap-2 overflow-hidden">
+                  {/* Right Studio Sub-Tabs */}
+                  <div className="flex items-center justify-between gap-1.5 shrink-0 border-b border-violet-400/15 pb-2">
+                    <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[#161034] border border-violet-400/20">
+                      <button
+                        type="button"
+                        onClick={() => setBibleRightTab('monitor')}
+                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
+                          bibleRightTab === 'monitor'
+                            ? 'bg-violet-600 text-white shadow-sm'
+                            : 'text-violet-200/80 hover:text-white'
+                        }`}
+                      >
+                        Preview &amp; Live
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBibleRightTab('bookmarks')}
+                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
+                          bibleRightTab === 'bookmarks'
+                            ? 'bg-violet-600 text-white shadow-sm'
+                            : 'text-violet-200/80 hover:text-white'
+                        }`}
+                      >
+                        Bookmark · Riwayat ({bookmarks.length + bibleHistory.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBibleRightTab('compare')}
+                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
+                          bibleRightTab === 'compare'
+                            ? 'bg-violet-600 text-white shadow-sm'
+                            : 'text-violet-200/80 hover:text-white'
+                        }`}
+                      >
+                        Bandingkan{compareVerses.length > 0 ? ` (${compareVerses.length})` : ''}
+                      </button>
+                    </div>
+                  </div>
+
+                  {bibleRightTab === 'monitor' && (
+                    <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-y-auto pr-0.5">
+                      {/* Dual 16:9 Monitors: Preview Alkitab + Live Output Alkitab */}
+                      <div className="grid grid-cols-2 gap-2 shrink-0">
+                        {/* Monitor 1: Preview Alkitab */}
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center justify-between gap-1 text-[11px]">
+                            <span className="font-semibold text-violet-200 truncate">
+                              Preview Alkitab
+                            </span>
+                            <span className="font-mono tabular-nums text-[10px] text-violet-300/80 shrink-0">
+                              {biblePreviewTotal > 0
+                                ? `${biblePreviewSlideIdx + 1}/${biblePreviewTotal}`
+                                : '—'}
+                            </span>
+                          </div>
+                          <div
+                            data-testid="bible-preview-monitor"
+                            className="gw-keep-dark w-full aspect-video rounded-lg overflow-hidden border border-violet-400/35 bg-black shadow-[0_6px_18px_rgba(0,0,0,0.65)] pointer-events-none select-none relative"
+                          >
+                            <SlideCanvas
+                              slide={biblePreviewSlide}
+                              peerSlides={biblePreviewItem?.slides}
+                              nextSlideText={bibleNextPreviewSlide?.text ?? null}
+                              fallbackBackgroundUrl={biblePreviewItem?.backgroundUrl ?? defaultTheme?.backgroundUrl}
+                              fallbackBackgroundType={biblePreviewItem?.backgroundType ?? defaultTheme?.backgroundType}
+                              fallbackMotionPreset={biblePreviewItem?.motionPreset ?? defaultTheme?.motionPreset}
+                              fallbackMotionConfig={biblePreviewItem?.motionConfig ?? defaultTheme?.motionConfig}
+                              fallbackCustomMotionPalette={
+                                biblePreviewItem?.customMotionPalette ?? defaultTheme?.customMotionPalette
+                              }
+                              fallbackBackgroundColor={biblePreviewItem?.backgroundColor ?? defaultTheme?.backgroundColor}
+                              typography={previewState.typography}
+                              bibleTypography={settings.bibleTypography}
+                              isBlackScreen={!biblePreviewItem && liveState.isBlackScreen}
+                              logoConfig={settings.logo}
+                              churchName={settings.general.churchName}
+                              consoleMonitorMode={true}
+                              animationNonce={previewAnimNonce}
+                              animateBackdrop={!pauseMonitorAnimations && !settings.general?.lowSpecMode}
+                              scale={0.18}
+                              designResolution={settings.display.projectorResolution}
+                            />
+                          </div>
+                          <div className="flex items-center justify-between gap-1 text-[10px] text-violet-200/80 truncate">
+                            <span className="truncate font-medium">
+                              {biblePreviewSlide?.reference || biblePreviewItem?.title || 'Pilih ayat'}
+                            </span>
+                            {isPreviewReadyFallback && biblePreviewItem && (
+                              <span className="text-violet-300/70 shrink-0">Siap</span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Monitor 2: Live Output Alkitab */}
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center justify-between gap-1 text-[11px]">
+                            <span className="font-semibold text-white flex items-center gap-1.5 truncate">
+                              {isLiveStreamingVisible && (
+                                <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" />
+                              )}
+                              <span className="truncate">Live Output</span>
+                            </span>
+                            <span className="font-mono tabular-nums text-[10px] text-emerald-300 shrink-0">
+                              {liveOutputStatusText}
+                              {bibleLiveTotal > 0 ? ` · ${liveState.slideIndex + 1}/${bibleLiveTotal}` : ''}
+                            </span>
+                          </div>
+                          <div
+                            data-testid="bible-live-monitor"
+                            className="gw-keep-dark w-full aspect-video rounded-lg overflow-hidden border border-emerald-400/35 bg-black shadow-[0_6px_18px_rgba(0,0,0,0.65)] pointer-events-none select-none relative"
+                          >
+                            <SlideCanvas
+                              slide={liveSlide}
+                              peerSlides={liveState.item?.slides}
+                              nextSlideText={nextLiveSlideObj?.text ?? null}
+                              fallbackBackgroundUrl={liveState.item ? liveState.item.backgroundUrl : defaultTheme?.backgroundUrl}
+                              fallbackBackgroundType={liveState.item ? liveState.item.backgroundType : defaultTheme?.backgroundType}
+                              fallbackMotionPreset={liveState.item ? liveState.item.motionPreset : defaultTheme?.motionPreset}
+                              fallbackMotionConfig={liveState.item ? liveState.item.motionConfig : defaultTheme?.motionConfig}
+                              fallbackCustomMotionPalette={
+                                liveState.item ? liveState.item.customMotionPalette : defaultTheme?.customMotionPalette
+                              }
+                              fallbackBackgroundColor={liveState.item ? liveState.item.backgroundColor : defaultTheme?.backgroundColor}
+                              typography={liveState.typography}
+                              bibleTypography={liveState.bibleTypography ?? settings.bibleTypography}
+                              isBlackScreen={liveState.isBlackScreen}
+                              isClearScreen={liveState.isClearScreen}
+                              isLogoScreen={liveState.isLogoScreen}
+                              logoConfig={settings.logo}
+                              churchName={settings.general.churchName}
+                              isEmergencyScreen={liveState.isEmergencyScreen}
+                              emergencyMessage={liveState.emergencyMessage}
+                              alertMessage={liveState.alertMessage}
+                              alertVisible={liveState.alertVisible}
+                              activeMediaUrl={liveState.activeMediaUrl}
+                              activeMediaType={liveState.activeMediaType}
+                              youtubeVideoId={liveState.youtubeVideoId}
+                              activeMediaSeekSec={liveState.activeMediaSeekSec}
+                              activeMediaSeekNonce={liveState.activeMediaSeekNonce}
+                              activeMediaRate={liveState.activeMediaRate}
+                              activeMediaLoop={liveState.activeMediaLoop}
+                              mediaIsPlaying={liveState.mediaIsPlaying}
+                              mediaVolume={0}
+                              consoleMonitorMode={true}
+                              animationNonce={liveAnimNonce}
+                              animateBackdrop={!pauseMonitorAnimations && !settings.general?.lowSpecMode}
+                              scale={0.18}
+                              designResolution={settings.display.projectorResolution}
+                            />
+                          </div>
+                          <div className="flex items-center justify-between gap-1 text-[10px] text-violet-200/80 truncate">
+                            <span className="truncate font-medium">
+                              {activeLiveBibleSlide?.reference
+                                ? `${activeLiveBibleSlide.reference} (${activeLiveBibleSlide.bibleVersion || 'TB'})`
+                                : liveState.item?.title || 'Belum ada tayangan Live'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Transport & Screen Controls */}
+                      <div className="flex flex-wrap items-center gap-1 shrink-0 pt-0.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-1.5 text-[10.5px] whitespace-nowrap"
+                          disabled={biblePreviewTotal === 0}
+                          onClick={goPrevBibleSlide}
+                          title="Ayat Sebelumnya"
+                        >
+                          <ChevronLeft className="h-3 w-3" /> Prev
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="live"
+                          className="h-7 px-2 text-[10.5px] flex-1 min-w-[90px] whitespace-nowrap"
+                          disabled={!biblePreviewItem}
+                          onClick={() => void goLiveFromBibleStudio()}
+                          title="Tayangkan ayat terpilih ke Preview & Live Output (Enter)"
+                        >
+                          <Send className="h-3 w-3" /> Go Live (Enter)
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-1.5 text-[10.5px] whitespace-nowrap"
+                          disabled={biblePreviewTotal === 0}
+                          onClick={goNextBibleSlide}
+                          title="Ayat Berikutnya"
+                        >
+                          Next <ChevronRight className="h-3 w-3" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          className="h-7 px-1.5 text-[10.5px] whitespace-nowrap"
+                          disabled={!biblePreviewItem}
+                          onClick={() => {
+                            if (biblePreviewItem) void addToPlaylist(biblePreviewItem);
+                          }}
+                          title="Tambahkan ayat/rentang ini ke Playlist"
+                        >
+                          <ListPlus className="h-3 w-3" /> Playlist
+                        </Button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (liveState.isLiveLocked) {
+                              notify('Live Output sedang terkunci (Locked).');
+                              return;
+                            }
+                            void updateLive({ isBlackScreen: !liveState.isBlackScreen });
+                          }}
+                          title="Black Screen Proyektor (B)"
+                          className={`h-7 px-1.5 rounded-lg border text-[10px] font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                            liveState.isBlackScreen
+                              ? 'border-amber-400/60 bg-amber-500/25 text-amber-100'
+                              : 'border-violet-400/25 bg-[#161034] text-violet-200 hover:text-white'
+                          }`}
+                        >
+                          <MonitorOff className="h-3 w-3" /> Black
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (liveState.isLiveLocked) {
+                              notify('Live Output sedang terkunci (Locked).');
+                              return;
+                            }
+                            void updateLive({ isClearScreen: !liveState.isClearScreen });
+                          }}
+                          title="Clear Teks Proyektor (C)"
+                          className={`h-7 px-1.5 rounded-lg border text-[10px] font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                            liveState.isClearScreen
+                              ? 'border-sky-400/60 bg-sky-500/25 text-sky-100'
+                              : 'border-violet-400/25 bg-[#161034] text-violet-200 hover:text-white'
+                          }`}
+                        >
+                          <EyeOff className="h-3 w-3" /> Clear
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void updateLive({ isLiveLocked: !liveState.isLiveLocked })}
+                          title="Kunci / Buka Kunci Live Output (L)"
+                          className={`h-7 px-1.5 rounded-lg border text-[10px] font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                            liveState.isLiveLocked
+                              ? 'border-rose-400/60 bg-rose-500/25 text-rose-100'
+                              : 'border-violet-400/25 bg-[#161034] text-violet-200 hover:text-white'
+                          }`}
+                        >
+                          {liveState.isLiveLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+                          {liveState.isLiveLocked ? 'Locked' : 'Lock'}
+                        </button>
+                      </div>
+
+                      {/* Readable Active Verse & Live Sync Detail */}
+                      <div className="flex-1 min-h-[74px] overflow-y-auto rounded-lg border border-violet-400/15 bg-[#150E2F]/75 p-2.5 space-y-2">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-semibold text-violet-300">
+                              {biblePreviewSlide?.reference || 'Belum ada ayat dipilih'}
+                              {biblePreviewSlide?.bibleVersion ? ` (${biblePreviewSlide.bibleVersion})` : ''}
+                            </span>
+                            <span className="text-[10px] text-violet-300/70">
+                              {isPreviewReadyFallback ? 'Siap Preview' : 'Di Preview'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-violet-50 leading-relaxed">
+                            {biblePreviewSlide?.text || 'Pilih kitab, pasal, rentang ayat, atau cari kata/referensi di kolom pencarian.'}
+                          </p>
+                        </div>
+
+                        {activeLiveBibleSlide && (
+                          <div className="pt-2 border-t border-violet-400/15 space-y-0.5">
+                            <div className="flex items-center justify-between gap-2 text-[10px]">
+                              <span className="font-semibold text-emerald-300">
+                                Sedang Live: {activeLiveBibleSlide.reference}
+                                {activeLiveBibleSlide.bibleVersion ? ` (${activeLiveBibleSlide.bibleVersion})` : ''}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-violet-100/85 leading-relaxed line-clamp-3">
+                              {activeLiveBibleSlide.text}
+                            </p>
+                          </div>
+                        )}
+
+                        <p className="pt-1 border-t border-violet-400/10 text-[10px] text-violet-300/70">
+                          Klik / ↑↓ Pilih Ayat (Preview) · Enter / Klik Ganda Tampil ke Preview &amp; Live
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {bibleRightTab === 'bookmarks' && (
+                    <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
+                      <p className="text-[11px] font-semibold text-violet-300">
+                        Bookmark Ayat ({bookmarks.length})
+                      </p>
+                      {bookmarks.length === 0 ? (
+                        <p className="text-[10px] text-violet-200/55">
+                          Belum ada bookmark tersimpan.
+                        </p>
+                      ) : (
+                        bookmarks.slice(0, 8).map((b) => (
+                          <div
+                            key={b.id}
+                            className="text-xs border-b border-violet-400/15 pb-1.5 flex items-center justify-between gap-2"
+                          >
+                            <span className="text-violet-100 truncate">
+                              {b.bookName} {b.chapter}:{b.verse}
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  manualBiblePreviewPendingRef.current = true;
+                                  setBibleSearchQuery('');
+                                  setBibleSearchResults(null);
+                                  setBibleVerseStart(String(b.verse));
+                                  setBibleVerseEnd(String(b.verse));
+                                  setSelectedBook(b.bookName);
+                                  setSelectedChapter(b.chapter);
+                                  setBibleRightTab('monitor');
+                                }}
+                                className="text-[10px] text-violet-300 hover:text-white hover:underline cursor-pointer"
+                              >
+                                Buka
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      )}
+
+                      <div className="pt-2 border-t border-violet-400/15 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] font-semibold text-violet-300 flex items-center gap-1.5">
+                            <History className="h-3 w-3" /> Riwayat Pencarian ({bibleHistory.length})
+                          </p>
+                          {bibleHistory.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await api.clearBibleHistory();
+                                setBibleHistory([]);
+                                notify('Semua riwayat pencarian ayat dihapus.');
+                              }}
+                              className="text-[10px] text-rose-400 hover:text-rose-300 whitespace-nowrap"
+                            >
+                              Hapus Semua
+                            </button>
+                          )}
+                        </div>
+                        {bibleHistory.length === 0 ? (
+                          <p className="text-[10px] text-violet-200/55">
+                            Riwayat pencarian kata atau referensi ayat akan muncul di sini dan dapat dihapus kapan saja.
+                          </p>
+                        ) : (
+                          <div className="space-y-1">
+                            {bibleHistory.slice(0, 15).map((h) => (
+                              <div
+                                key={h.id}
+                                className="flex items-center justify-between gap-1.5 rounded-lg border border-violet-400/15 bg-[#150E2F]/70 hover:border-violet-400/40 px-2 py-1 text-[11px]"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    setSelectedVersionId(h.versionId || 'tb-id');
+                                    if (h.queryText) {
+                                      setBibleSearchQuery(h.queryText);
+                                      const res = await api.searchBible(h.queryText, h.versionId || selectedVersionId);
+                                      setBibleSearchResults(res);
+                                      setAiBibleSummary(
+                                        res.length > 0
+                                          ? `Riwayat "${h.queryText}" · ${res.length} ayat`
+                                          : `Tidak ditemukan ayat untuk "${h.queryText}".`
+                                      );
+                                      if (res[0]) {
+                                        setSelectedBook(res[0].bookName);
+                                        setSelectedChapter(res[0].chapter);
+                                        await dispatchBibleVerses(res, res[0], { goLive: false });
+                                        setBibleRightTab('monitor');
+                                      }
+                                    } else {
+                                      manualBiblePreviewPendingRef.current = true;
+                                      setBibleSearchQuery('');
+                                      setBibleSearchResults(null);
+                                      setSelectedBook(h.bookName);
+                                      setSelectedChapter(h.chapter);
+                                      setBibleRightTab('monitor');
+                                    }
+                                  }}
+                                  className="flex-1 min-w-0 text-left flex items-center justify-between gap-2 cursor-pointer"
+                                >
+                                  <span className="text-violet-100 truncate font-medium">
+                                    {h.queryText || `${h.bookName} ${h.chapter}:${h.verse}`}
+                                  </span>
+                                  {typeof h.resultCount === 'number' && (
+                                    <span className="text-[10px] text-violet-300/70 tabular-nums shrink-0">
+                                      {h.resultCount} ayat
+                                    </span>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Hapus riwayat ${h.queryText || h.bookName}`}
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    await api.deleteBibleHistoryItem(h.id);
+                                    setBibleHistory((prev) => prev.filter((item) => item.id !== h.id));
+                                  }}
+                                  className="p-0.5 text-violet-300/60 hover:text-rose-400 shrink-0 cursor-pointer"
+                                  title="Hapus riwayat ini"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {bibleRightTab === 'compare' && (
+                    <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
+                      <div className="flex items-center justify-between">
+                        <p className="text-[11px] font-semibold text-sky-300">Perbandingan Versi</p>
+                        {compareVerses.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCompareVerses([]);
+                              setBibleRightTab('monitor');
+                            }}
+                            className="text-[10px] text-violet-300 hover:text-white cursor-pointer"
+                          >
+                            Tutup
                           </button>
                         )}
                       </div>
-                      {bibleHistory.length === 0 ? (
-                        <p className="text-[10px] text-violet-200/55">
-                          Riwayat pencarian kata atau referensi ayat akan muncul di sini dan dapat dihapus kapan saja.
+                      {compareVerses.length === 0 ? (
+                        <p className="text-xs text-violet-200/65 py-4">
+                          Klik ikon bandingkan pada salah satu ayat di daftar kiri untuk melihat perbandingan terjemahan.
                         </p>
                       ) : (
-                        <div className="space-y-1 max-h-40 overflow-y-auto pr-0.5">
-                          {bibleHistory.slice(0, 15).map((h) => (
-                            <div
-                              key={h.id}
-                              className="flex items-center justify-between gap-1.5 rounded-lg border border-violet-400/15 bg-[#150E2F]/70 hover:border-violet-400/40 px-2 py-1 text-[11px]"
-                            >
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  setSelectedVersionId(h.versionId || 'tb-id');
-                                  if (h.queryText) {
-                                    setBibleSearchQuery(h.queryText);
-                                    const res = await api.searchBible(h.queryText, h.versionId || selectedVersionId);
-                                    setBibleSearchResults(res);
-                                    setAiBibleSummary(
-                                      res.length > 0
-                                        ? `Riwayat "${h.queryText}" · ${res.length} ayat`
-                                        : `Tidak ditemukan ayat untuk "${h.queryText}".`
-                                    );
-                                    if (res[0]) {
-                                      setSelectedBook(res[0].bookName);
-                                      setSelectedChapter(res[0].chapter);
-                                      const { item } = versesToPlaylistItem(res);
-                                      sendPlaylistItemToPreview(item, 0);
-                                    }
-                                  } else {
-                                    setBibleSearchQuery('');
-                                    setBibleSearchResults(null);
-                                    setSelectedBook(h.bookName);
-                                    setSelectedChapter(h.chapter);
-                                  }
-                                }}
-                                className="flex-1 min-w-0 text-left flex items-center justify-between gap-2 cursor-pointer"
-                              >
-                                <span className="text-violet-100 truncate font-medium">
-                                  {h.queryText || `${h.bookName} ${h.chapter}:${h.verse}`}
-                                </span>
-                                {typeof h.resultCount === 'number' && (
-                                  <span className="text-[10px] text-violet-300/70 tabular-nums shrink-0">
-                                    {h.resultCount} ayat
-                                  </span>
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                aria-label={`Hapus riwayat ${h.queryText || h.bookName}`}
-                                onClick={async (e) => {
-                                  e.stopPropagation();
-                                  await api.deleteBibleHistoryItem(h.id);
-                                  setBibleHistory((prev) => prev.filter((item) => item.id !== h.id));
-                                }}
-                                className="p-0.5 text-violet-300/60 hover:text-rose-400 shrink-0 cursor-pointer"
-                                title="Hapus riwayat ini"
-                              >
-                                <X className="h-3 w-3" />
-                              </button>
+                        compareVerses.map((c) => (
+                          <div key={c.id} className="text-xs border-b border-violet-400/15 pb-2 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-violet-300">
+                                {c.versionCode || c.versionName} · {c.bookName} {c.chapter}:{c.verse}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-5 px-1.5 text-[10px]"
+                                  onClick={() => void dispatchBibleVerses([c], c, { goLive: false })}
+                                >
+                                  Preview
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="live"
+                                  className="h-5 px-1.5 text-[10px]"
+                                  onClick={() => void dispatchBibleVerses([c], c, { goLive: true })}
+                                >
+                                  Live
+                                </Button>
+                              </div>
                             </div>
-                          ))}
-                        </div>
+                            <p className="text-violet-100 leading-relaxed">{c.text}</p>
+                          </div>
+                        ))
                       )}
                     </div>
-                  </>
-                )}
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* TAB 3: MEDIA, TEMA & MOTION LYRIC */}
         {activeTab === 'media' && (
