@@ -846,6 +846,18 @@ export interface RemoteDevice {
   createdAt: string;
 }
 
+export type ProjectorResolutionPreset =
+  | 'auto'
+  | '1920x1080'
+  | '1600x900'
+  | '1366x768'
+  | '1280x720'
+  | '3840x2160'
+  | '1440x1080'
+  | '1280x800'
+  | '1920x1200'
+  | '1024x768';
+
 export interface AppSettings {
   general: {
     churchName: string;
@@ -865,7 +877,8 @@ export interface AppSettings {
   display: {
     projectorMonitorId: string;
     stageMonitorId: string;
-    projectorResolution: '1920x1080' | '1600x900' | '1366x768' | '1280x720' | '3840x2160' | '1440x1080';
+    projectorResolution: ProjectorResolutionPreset;
+    autoFitToProjectorScreen?: boolean;
     fullscreenOnLaunch: boolean;
     outputPosition?: {
       useCustomPosition: boolean;

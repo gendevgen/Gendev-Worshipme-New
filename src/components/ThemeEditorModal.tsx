@@ -111,10 +111,12 @@ type EditorTabId = 'background' | 'typography' | 'layout' | 'motion' | 'advanced
 const SOLID_SWATCHES = ['#090D1F', '#140B1A', '#071724', '#160B09', '#0B1A14', '#111827', '#000000'];
 const QUICK_FONT_SIZES = [56, 76, 96, 120, 156, 210];
 const PREVIEW_RESOLUTIONS = [
+  { id: 'auto', label: 'Otomatis (16:9 / Layar Proyektor)' },
   { id: '1920x1080', label: '1920×1080 (Full HD 16:9)' },
   { id: '1600x900', label: '1600×900 (HD+ 16:9)' },
-  { id: '1366x768', label: '1366×768 (Laptop 16:9)' },
-  { id: '1280x720', label: '1280×720 (HD 16:9)' },
+  { id: '1366x768', label: '1366×768 (Proyektor HD)' },
+  { id: '1280x720', label: '1280×720 (HD 720p)' },
+  { id: '1280x800', label: '1280×800 (WXGA 16:10)' },
   { id: '1440x1080', label: '1440×1080 (Proyektor 4:3)' },
 ];
 const MOTION_DIRECTIONS: Array<{ id: MotionDirection; label: string }> = [

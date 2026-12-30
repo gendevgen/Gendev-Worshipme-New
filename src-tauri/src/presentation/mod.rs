@@ -185,10 +185,14 @@ fn apply_borderless_geometry(win: &tauri::WebviewWindow, rect: TargetRect, borde
     let _ = win.set_fullscreen(false);
     if borderless {
         let _ = win.set_decorations(false);
-        let _ = win.set_resizable(false);
-        // Mixed-DPI Windows sequence: position onto TV -> set exact TV PhysicalSize -> lock PhysicalPosition
+        // CRITICAL on mixed-DPI Windows (e.g., 150% laptop + 100% HDMI projector):
+        // Keep resizable=true while moving across monitors so WM_DPICHANGED never clamps SetWindowPos.
+        let _ = win.set_resizable(true);
         let _ = win.set_position(PhysicalPosition::new(rect.x, rect.y));
         let _ = win.set_size(PhysicalSize::new(rect.w, rect.h));
+        let _ = win.set_position(PhysicalPosition::new(rect.x, rect.y));
+        let _ = win.set_size(PhysicalSize::new(rect.w, rect.h));
+        let _ = win.set_resizable(false);
         let _ = win.set_position(PhysicalPosition::new(rect.x, rect.y));
         let _ = win.set_size(PhysicalSize::new(rect.w, rect.h));
         let _ = win.set_always_on_top(rect.is_secondary);
@@ -203,6 +207,7 @@ fn apply_borderless_geometry(win: &tauri::WebviewWindow, rect: TargetRect, borde
         let _ = win.set_position(PhysicalPosition::new(pos_x, pos_y));
         let _ = win.set_size(PhysicalSize::new(win_w, win_h));
     }
+    let _ = win.eval("try{window.dispatchEvent(new Event('resize'));}catch(e){}");
 }
 
 pub fn open_clean_output_window(
@@ -234,6 +239,7 @@ pub fn open_clean_output_window(
             let _ = existing.set_always_on_top(false);
             let _ = existing.set_decorations(true);
             let _ = existing.set_resizable(true);
+            let _ = existing.eval("try{window.dispatchEvent(new Event('resize'));}catch(e){}");
         }
         let _ = existing.unminimize();
         let _ = existing.set_skip_taskbar(true);
@@ -249,7 +255,7 @@ pub fn open_clean_output_window(
     // PathBuf get percent-encoded into `index.html%3Fview=...` on Windows, producing a blank white 404).
     // Pass the view mode via initialization_script before any JS module runs.
     let init_script = format!(
-        "window.__WORSHIPME_VIEW__ = '{}'; document.documentElement.style.backgroundColor = '#000000';",
+        "window.__WORSHIPME_VIEW__ = '{}'; document.documentElement.style.cssText = 'width:100%;height:100%;margin:0;padding:0;overflow:hidden;background-color:#000000;';",
         label
     );
 
@@ -262,7 +268,7 @@ pub fn open_clean_output_window(
         })
         .initialization_script(&init_script)
         .decorations(!borderless_now)
-        .resizable(!borderless_now)
+        .resizable(true)
         .skip_taskbar(true)
         .focused(false)
         .always_on_top(borderless_now && target_rect.map(|r| r.is_secondary).unwrap_or(false))
@@ -296,14 +302,18 @@ pub fn open_clean_output_window(
         // Re-apply physical TV Monitor 2 bounds after WebView2 settles DPI on Windows (+180ms and +450ms)
         let app_handle = app.clone();
         let label_owned = label.to_string();
+        let monitor_id_owned = monitor_id.to_string();
         std::thread::spawn(move || {
-            for delay_ms in [180_u64, 270_u64] {
+            for delay_ms in [180_u64, 270_u64, 450_u64] {
                 std::thread::sleep(std::time::Duration::from_millis(delay_ms));
                 let app_inner = app_handle.clone();
                 let lbl = label_owned.clone();
+                let mid = monitor_id_owned.clone();
                 let _ = app_handle.run_on_main_thread(move || {
                     if let Some(w) = app_inner.get_webview_window(&lbl) {
-                        apply_borderless_geometry(&w, rect, use_borderless);
+                        let (live_rect, _) =
+                            resolve_target_monitor_rect(&app_inner, &lbl, &mid, fullscreen_override, custom_rect);
+                        apply_borderless_geometry(&w, live_rect.unwrap_or(rect), use_borderless);
                         let _ = w.show();
                     }
                     if rect.is_secondary && use_borderless {
@@ -373,6 +383,7 @@ pub fn set_output_fullscreen(app: &AppHandle, kind: &str, fullscreen: bool) -> R
         }
         win.set_fullscreen(fullscreen).map_err(|e| e.to_string())?;
         let _ = win.set_decorations(!fullscreen);
+        let _ = win.eval("try{window.dispatchEvent(new Event('resize'));}catch(e){}");
         return Ok(fullscreen);
     }
     Ok(false)

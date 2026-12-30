@@ -1112,16 +1112,21 @@ export const MotionCanvasRenderer = React.memo(function MotionCanvasRenderer({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const ownerDoc = canvas.ownerDocument;
+    const ownerWin = ownerDoc?.defaultView ?? (typeof window !== 'undefined' ? window : undefined);
+    const getDpr = () => Math.min(1.25, ownerWin?.devicePixelRatio || 1);
+
     const effectiveQuality = lowSpecMode ? 'low' : resolved.quality;
-    const scaleRatio = thumbnailMode
-      ? 0.45
-      : monitorMode
-      ? 0.6
-      : effectiveQuality === 'low'
-      ? 0.55
-      : effectiveQuality === 'medium'
-      ? 0.78
-      : Math.min(1.25, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+    const getScaleRatio = () =>
+      thumbnailMode
+        ? 0.45
+        : monitorMode
+        ? 0.6
+        : effectiveQuality === 'low'
+        ? 0.55
+        : effectiveQuality === 'medium'
+        ? 0.78
+        : getDpr();
     const targetFrameIntervalMs =
       thumbnailMode || paused
         ? 1000
@@ -1170,10 +1175,11 @@ export const MotionCanvasRenderer = React.memo(function MotionCanvasRenderer({
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      const cssW = Math.max(120, Math.round(rect.width || 640));
-      const cssH = Math.max(68, Math.round(rect.height || 360));
-      width = Math.max(120, Math.round(cssW * scaleRatio));
-      height = Math.max(68, Math.round(cssH * scaleRatio));
+      const cssW = Math.max(120, Math.round(rect.width || ownerWin?.innerWidth || 640));
+      const cssH = Math.max(68, Math.round(rect.height || ownerWin?.innerHeight || 360));
+      const ratio = getScaleRatio();
+      width = Math.max(120, Math.round(cssW * ratio));
+      height = Math.max(68, Math.round(cssH * ratio));
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
@@ -1189,28 +1195,38 @@ export const MotionCanvasRenderer = React.memo(function MotionCanvasRenderer({
     resize();
 
     let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver === 'function') {
-      ro = new ResizeObserver(() => {
+    const RO =
+      (ownerWin as (Window & { ResizeObserver?: typeof ResizeObserver }) | undefined)?.ResizeObserver ??
+      (typeof ResizeObserver === 'function' ? ResizeObserver : undefined);
+    if (typeof RO === 'function') {
+      ro = new RO(() => {
         if (!disposed) resize();
       });
       ro.observe(canvas);
     }
+    ownerWin?.addEventListener('resize', resize);
 
     if (paused) {
       drawFrame();
       return () => {
         disposed = true;
+        ownerWin?.removeEventListener('resize', resize);
         ro?.disconnect();
       };
     }
 
+    const scheduleRaf = (cb: FrameRequestCallback) =>
+      ownerWin ? ownerWin.requestAnimationFrame(cb) : requestAnimationFrame(cb);
+    const cancelRaf = (id: number) =>
+      ownerWin ? ownerWin.cancelAnimationFrame(id) : cancelAnimationFrame(id);
+
     const tick = (now: number) => {
       if (disposed) return;
-      if (typeof document !== 'undefined' && document.hidden) {
+      if (ownerDoc?.hidden) {
         rafId = 0;
         return;
       }
-      rafId = requestAnimationFrame(tick);
+      rafId = scheduleRaf(tick);
       if (now - lastDrawTs < targetFrameIntervalMs - 2) return;
       const dt = Math.min(0.1, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
@@ -1221,23 +1237,20 @@ export const MotionCanvasRenderer = React.memo(function MotionCanvasRenderer({
 
     const handleVisibility = () => {
       if (disposed) return;
-      if (!document.hidden && rafId === 0) {
+      if (!ownerDoc?.hidden && rafId === 0) {
         lastTs = performance.now();
-        rafId = requestAnimationFrame(tick);
+        rafId = scheduleRaf(tick);
       }
     };
 
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', handleVisibility);
-    }
-    rafId = requestAnimationFrame(tick);
+    ownerDoc?.addEventListener('visibilitychange', handleVisibility);
+    rafId = scheduleRaf(tick);
 
     return () => {
       disposed = true;
-      if (rafId) cancelAnimationFrame(rafId);
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', handleVisibility);
-      }
+      if (rafId) cancelRaf(rafId);
+      ownerDoc?.removeEventListener('visibilitychange', handleVisibility);
+      ownerWin?.removeEventListener('resize', resize);
       ro?.disconnect();
     };
   }, [preset, resolved, paused, lowSpecMode, thumbnailMode, monitorMode, effectiveBaseMediaType, overlayOpacity]);

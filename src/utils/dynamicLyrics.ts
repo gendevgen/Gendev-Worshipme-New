@@ -605,16 +605,58 @@ export interface DesignResolution {
   aspectRatio: number;
 }
 
+export const PROJECTOR_RESOLUTION_OPTIONS: Array<{
+  id: 'auto' | '1920x1080' | '1600x900' | '1366x768' | '1280x720' | '1920x1200' | '1280x800' | '1440x1080' | '1024x768' | '3840x2160';
+  label: string;
+  shortLabel: string;
+}> = [
+  { id: 'auto', label: 'Otomatis — Penuh Sesuai Layar Proyektor (Direkomendasikan)', shortLabel: 'Otomatis' },
+  { id: '1920x1080', label: '1920×1080 (Full HD 16:9)', shortLabel: '1920×1080' },
+  { id: '1600x900', label: '1600×900 (HD+ 16:9)', shortLabel: '1600×900' },
+  { id: '1366x768', label: '1366×768 (Proyektor HD)', shortLabel: '1366×768' },
+  { id: '1280x720', label: '1280×720 (HD 720p)', shortLabel: '1280×720' },
+  { id: '1920x1200', label: '1920×1200 (WUXGA 16:10)', shortLabel: '1920×1200' },
+  { id: '1280x800', label: '1280×800 (WXGA 16:10)', shortLabel: '1280×800' },
+  { id: '1440x1080', label: '1440×1080 (Proyektor 4:3)', shortLabel: '1440×1080' },
+  { id: '1024x768', label: '1024×768 (XGA 4:3)', shortLabel: '1024×768' },
+  { id: '3840x2160', label: '3840×2160 (4K UHD 16:9)', shortLabel: '3840×2160' },
+];
+
 /**
- * Resolves a Live Output resolution string (e.g. "1920x1080", "1280x720", "1024x768", "4:3")
- * into a single canonical coordinate system shared identically by Preview and Live Output.
+ * Resolves a Live Output resolution string (e.g. "auto", "1920x1080", "1280x800", "1024x768", "4:3")
+ * and optional actual viewport dimensions into a canonical coordinate system shared by Preview and Live Output.
  * Normalized to 1080px reference height so typography px values stay consistent across 16:9 HD/FHD
- * while genuinely adapting horizontal width for 4:3 / 16:10 projectors.
+ * while genuinely adapting horizontal width for 4:3, 16:10, ultrawide, or auto-detected Extend screens.
  */
-export function resolveDesignResolution(resolution?: string | null): DesignResolution {
-  const raw = (resolution || '1920x1080').trim().toLowerCase();
+export function resolveDesignResolution(
+  resolution?: string | null,
+  actualViewport?: { width: number; height: number } | null
+): DesignResolution {
+  const raw = (resolution || 'auto').trim().toLowerCase();
+  const hasValidViewport =
+    actualViewport &&
+    Number.isFinite(actualViewport.width) &&
+    Number.isFinite(actualViewport.height) &&
+    actualViewport.width > 0 &&
+    actualViewport.height > 0;
+
+  if (raw === 'auto' || raw === 'screen' || raw === 'extend' || raw === 'native') {
+    if (hasValidViewport) {
+      const aspect = Math.max(0.5, Math.min(3.6, actualViewport!.width / actualViewport!.height));
+      const normalizedWidth = Math.round(1080 * aspect);
+      return {
+        width: Math.max(720, Math.min(3840, normalizedWidth)),
+        height: 1080,
+        aspectRatio: aspect,
+      };
+    }
+    return { width: 1920, height: 1080, aspectRatio: 16 / 9 };
+  }
   if (raw === '4:3' || raw === '1024x768' || raw === '1440x1080' || raw === '800x600') {
     return { width: 1440, height: 1080, aspectRatio: 4 / 3 };
+  }
+  if (raw === '16:10' || raw === '1280x800' || raw === '1440x900' || raw === '1920x1200' || raw === '2560x1600') {
+    return { width: 1728, height: 1080, aspectRatio: 16 / 10 };
   }
   if (raw === '16:9' || raw === '1920x1080' || raw === '1600x900' || raw === '1280x720' || raw === '3840x2160') {
     return { width: 1920, height: 1080, aspectRatio: 16 / 9 };
@@ -625,13 +667,13 @@ export function resolveDesignResolution(resolution?: string | null): DesignResol
   }
   const match = raw.match(/(\d{3,4})\s*[x×]\s*(\d{3,4})/);
   if (match) {
-    const w = Math.max(640, Number(match[1]));
-    const h = Math.max(480, Number(match[2]));
-    const aspect = w / h;
-    // Normalize height to 1080 so base font sizes stay consistent across 1280x720, 1600x900 & 1920x1080
+    const w = Math.max(320, Number(match[1]));
+    const h = Math.max(240, Number(match[2]));
+    const aspect = Math.max(0.5, Math.min(3.6, w / h));
+    // Normalize height to 1080 so base font sizes stay consistent across resolutions
     const normalizedWidth = Math.round(1080 * aspect);
     return {
-      width: Math.max(1200, Math.min(2560, normalizedWidth)),
+      width: Math.max(720, Math.min(3840, normalizedWidth)),
       height: 1080,
       aspectRatio: aspect,
     };

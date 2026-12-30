@@ -60,6 +60,7 @@ import {
   TEXT_EFFECT_OPTIONS,
   WORSHIP_FONT_OPTIONS,
 } from '@/src/utils/worshipThemes';
+import { PROJECTOR_RESOLUTION_OPTIONS } from '@/src/utils/dynamicLyrics';
 import { applyUiThemeToDocument, resolveUiTheme, UI_THEMES, type UiThemeId } from '@/src/utils/uiThemes';
 import {
   listAllPersistentMediaRecords,
@@ -87,6 +88,7 @@ import type {
   LyricsDisplayMode,
   MotionBackdropPreset,
   MotionLyricLayout,
+  ProjectorResolutionPreset,
   SlideTransition,
   TextEffectStyle,
   TextEntranceAnimation,
@@ -2316,6 +2318,58 @@ export function SettingsPage() {
                   </div>
                 </div>
               </div>
+
+              <div>
+                <label className="text-violet-200/75">Resolusi &amp; Rasio Kanvas Proyektor</label>
+                <select
+                  value={draft.display.projectorResolution || 'auto'}
+                  onChange={(e) => {
+                    const nextRes = e.target.value as ProjectorResolutionPreset;
+                    setDraft({
+                      ...draft,
+                      display: {
+                        ...draft.display,
+                        projectorResolution: nextRes,
+                        autoFitToProjectorScreen:
+                          nextRes === 'auto' ? true : draft.display.autoFitToProjectorScreen,
+                      },
+                    });
+                  }}
+                  className={selectCls}
+                >
+                  {PROJECTOR_RESOLUTION_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id} className="bg-[#140E2C]">
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <label className="flex items-center justify-between gap-3 pt-1">
+                <div>
+                  <span className="text-violet-100 block">Penuhi Layar Proyektor Otomatis (Anti-Terpotong)</span>
+                  <span className="text-[11px] text-violet-200/65">
+                    Sesuaikan rasio kanvas Live Output secara otomatis dengan ukuran layar Extend HDMI
+                  </span>
+                </div>
+                <Switch
+                  checked={draft.display.autoFitToProjectorScreen !== false}
+                  onCheckedChange={(v) =>
+                    setDraft({
+                      ...draft,
+                      display: {
+                        ...draft.display,
+                        autoFitToProjectorScreen: v,
+                        projectorResolution: v
+                          ? 'auto'
+                          : draft.display.projectorResolution === 'auto'
+                          ? '1920x1080'
+                          : draft.display.projectorResolution,
+                      },
+                    })
+                  }
+                />
+              </label>
 
               <div>
                 <label className="text-violet-200/75">Monitor Stage Display</label>

@@ -650,11 +650,23 @@ Sebab kasih setia-Mu besar sampai ke langit dan kebenaran-Mu sampai ke awan-awan
     const res720 = resolveDesignResolution('1280x720');
     const res4x3 = resolveDesignResolution('1024x768');
     const res4x3Alias = resolveDesignResolution('4:3');
+    const res16x10 = resolveDesignResolution('1280x800');
+    const resAutoDefault = resolveDesignResolution('auto');
+    const resAuto4x3 = resolveDesignResolution('auto', { width: 1024, height: 768 });
+    const resAuto16x10 = resolveDesignResolution('auto', { width: 1280, height: 800 });
+    const resAuto5x4 = resolveDesignResolution('auto', { width: 1280, height: 1024 });
+    const resAutoUltrawide = resolveDesignResolution('auto', { width: 2560, height: 1080 });
 
     expect(res1080).toMatchObject({ width: 1920, height: 1080 });
     expect(res720).toMatchObject({ width: 1920, height: 1080 }); // 16:9 normalized coordinate space
     expect(res4x3).toMatchObject({ width: 1440, height: 1080 });
     expect(res4x3Alias).toMatchObject({ width: 1440, height: 1080 });
+    expect(res16x10).toMatchObject({ width: 1728, height: 1080 });
+    expect(resAutoDefault).toMatchObject({ width: 1920, height: 1080 });
+    expect(resAuto4x3).toMatchObject({ width: 1440, height: 1080 });
+    expect(resAuto16x10).toMatchObject({ width: 1728, height: 1080 });
+    expect(resAuto5x4).toMatchObject({ width: 1350, height: 1080 });
+    expect(resAutoUltrawide).toMatchObject({ width: 2560, height: 1080 });
 
     const lyric = 'Engkaulah gunung batuku dan tempat perlindunganku selamanya';
     const layout16x9 = computeDynamicLayout(

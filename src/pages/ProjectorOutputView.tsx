@@ -28,6 +28,13 @@ import {
 } from '@/src/utils/mediaSyncChannel';
 import { resolveDesignResolution } from '@/src/utils/dynamicLyrics';
 
+export interface ProjectorViewportMetrics {
+  width: number;
+  height: number;
+  dpr: number;
+  isFullscreen: boolean;
+}
+
 export interface ProjectorOutputContentProps {
   liveState: LiveState;
   churchName: string;
@@ -36,6 +43,8 @@ export interface ProjectorOutputContentProps {
   fallbackTheme?: WorshipTheme;
   targetMonitorId?: string;
   designResolution?: string;
+  autoFitToScreen?: boolean;
+  onViewportMetricsChange?: (metrics: ProjectorViewportMetrics) => void;
   onClosePopup?: () => void;
 }
 
@@ -54,7 +63,9 @@ export function ProjectorOutputContent({
   bibleTypography,
   fallbackTheme,
   targetMonitorId = 'display-2',
-  designResolution = '1920x1080',
+  designResolution = 'auto',
+  autoFitToScreen = true,
+  onViewportMetricsChange,
   onClosePopup,
 }: ProjectorOutputContentProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -62,10 +73,11 @@ export function ProjectorOutputContent({
   const lastAudioSeekNonceRef = useRef<number>(0);
   const lastAudioAutoSeekAtRef = useRef<number>(0);
   const idleTimerRef = useRef<number | null>(null);
+  const metricsCallbackRef = useRef(onViewportMetricsChange);
+  metricsCallbackRef.current = onViewportMetricsChange;
   const [audioHost, setAudioHost] = useState<MediaAudioHost>('projector');
   const [audioSinkId, setAudioSinkId] = useState<string>(() => getSavedAudioSinkId());
   const desktopMode = isTauriDesktop();
-  const designDims = resolveDesignResolution(designResolution);
   const resolvedAudioUrl = useResolvedMediaUrl(
     liveState.activeMediaType === 'audio' ? liveState.activeMediaUrl : null
   );
@@ -76,11 +88,22 @@ export function ProjectorOutputContent({
         : resolvedAudioUrl || liveState.activeMediaUrl
       : null;
 
-  const [scale, setScale] = useState(() => {
-    const w = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280;
-    const h = typeof window !== 'undefined' ? window.innerHeight || 720 : 720;
-    return Math.max(0.2, Math.min(w / designDims.width, h / designDims.height));
+  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() => {
+    const w = typeof window !== 'undefined' ? Math.max(320, Math.round(window.innerWidth || 1920)) : 1920;
+    const h = typeof window !== 'undefined' ? Math.max(240, Math.round(window.innerHeight || 1080)) : 1080;
+    return { width: w, height: h };
   });
+
+  const shouldAutoFit = Boolean(
+    autoFitToScreen || !designResolution || designResolution === 'auto' || designResolution === 'screen'
+  );
+  const effectiveDesignResolution = shouldAutoFit ? 'auto' : designResolution;
+  const designDims = resolveDesignResolution(effectiveDesignResolution, viewportSize);
+  const scale = Math.max(
+    0.2,
+    Math.min(viewportSize.width / designDims.width, viewportSize.height / designDims.height)
+  );
+
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [cursorHidden, setCursorHidden] = useState(false);
@@ -95,41 +118,102 @@ export function ProjectorOutputContent({
     const { doc } = getHostEnv();
     if (desktopMode) {
       const nativeFs = await isTauriOutputFullscreen('projector');
-      setIsFullscreen(nativeFs || Boolean(doc.fullscreenElement));
-    } else {
-      setIsFullscreen(Boolean(doc.fullscreenElement));
+      const fs = nativeFs || Boolean(doc.fullscreenElement);
+      setIsFullscreen(fs);
+      return fs;
     }
+    const fs = Boolean(doc.fullscreenElement);
+    setIsFullscreen(fs);
+    return fs;
   }, [desktopMode, getHostEnv]);
 
   useEffect(() => {
     const { doc, win } = getHostEnv();
+    doc.documentElement.style.width = '100%';
+    doc.documentElement.style.height = '100%';
+    doc.documentElement.style.margin = '0';
+    doc.documentElement.style.padding = '0';
+    doc.documentElement.style.overflow = 'hidden';
     doc.documentElement.style.backgroundColor = '#000000';
     if (doc.body) {
-      doc.body.style.backgroundColor = '#000000';
+      doc.body.style.width = '100%';
+      doc.body.style.height = '100%';
       doc.body.style.margin = '0';
+      doc.body.style.padding = '0';
       doc.body.style.overflow = 'hidden';
+      doc.body.style.backgroundColor = '#000000';
+    }
+    const outputRoot = doc.getElementById('output-root');
+    if (outputRoot) {
+      outputRoot.style.position = 'fixed';
+      outputRoot.style.inset = '0';
+      outputRoot.style.width = '100%';
+      outputRoot.style.height = '100%';
+      outputRoot.style.margin = '0';
+      outputRoot.style.padding = '0';
+      outputRoot.style.overflow = 'hidden';
+      outputRoot.style.backgroundColor = '#000000';
     }
 
-    const updateScale = () => {
-      const rect = containerRef.current?.getBoundingClientRect();
-      const w = Math.round(rect?.width || win.innerWidth || doc.documentElement.clientWidth || 1280);
-      const h = Math.round(rect?.height || win.innerHeight || doc.documentElement.clientHeight || 720);
-      if (w > 0 && h > 0) {
-        setScale(Math.max(0.2, Math.min(w / designDims.width, h / designDims.height)));
+    let dprMql: MediaQueryList | null = null;
+    const bindDprListener = () => {
+      if (dprMql) {
+        dprMql.removeEventListener('change', onDprChange);
       }
-      void syncFullscreenState();
+      if (typeof win.matchMedia === 'function') {
+        dprMql = win.matchMedia(`(resolution: ${win.devicePixelRatio || 1}dppx)`);
+        dprMql.addEventListener('change', onDprChange);
+      }
+    };
+    const onDprChange = () => {
+      bindDprListener();
+      updateViewportNow();
     };
 
-    updateScale();
-    const rafId = win.requestAnimationFrame(updateScale);
-    win.addEventListener('resize', updateScale);
-    doc.addEventListener('fullscreenchange', updateScale);
+    const updateViewportNow = () => {
+      const el = containerRef.current;
+      const rect = el?.getBoundingClientRect();
+      const vv = win.visualViewport;
+      const w = Math.round(
+        rect && rect.width > 0
+          ? rect.width
+          : vv?.width || win.innerWidth || doc.documentElement.clientWidth || 1280
+      );
+      const h = Math.round(
+        rect && rect.height > 0
+          ? rect.height
+          : vv?.height || win.innerHeight || doc.documentElement.clientHeight || 720
+      );
+      if (w > 0 && h > 0) {
+        setViewportSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+      }
+      void syncFullscreenState().then((fs) => {
+        if (w > 0 && h > 0) {
+          metricsCallbackRef.current?.({
+            width: w,
+            height: h,
+            dpr: win.devicePixelRatio || 1,
+            isFullscreen: fs,
+          });
+        }
+      });
+    };
+
+    updateViewportNow();
+    bindDprListener();
+    const rafId = win.requestAnimationFrame(updateViewportNow);
+    const settleTimers = [140, 420, 900].map((ms) => win.setTimeout(updateViewportNow, ms));
+    win.addEventListener('resize', updateViewportNow);
+    win.visualViewport?.addEventListener('resize', updateViewportNow);
+    doc.addEventListener('fullscreenchange', updateViewportNow);
+    doc.addEventListener('webkitfullscreenchange', updateViewportNow);
 
     let observer: ResizeObserver | null = null;
     const RO = (win as Window & { ResizeObserver?: typeof ResizeObserver }).ResizeObserver ?? ResizeObserver;
-    if (typeof RO === 'function' && containerRef.current) {
-      observer = new RO(() => updateScale());
-      observer.observe(containerRef.current);
+    if (typeof RO === 'function') {
+      observer = new RO(() => updateViewportNow());
+      if (containerRef.current) observer.observe(containerRef.current);
+      observer.observe(doc.documentElement);
     }
 
     idleTimerRef.current = win.setTimeout(() => {
@@ -138,12 +222,16 @@ export function ProjectorOutputContent({
 
     return () => {
       win.cancelAnimationFrame(rafId);
-      win.removeEventListener('resize', updateScale);
-      doc.removeEventListener('fullscreenchange', updateScale);
+      settleTimers.forEach((id) => win.clearTimeout(id));
+      win.removeEventListener('resize', updateViewportNow);
+      win.visualViewport?.removeEventListener('resize', updateViewportNow);
+      doc.removeEventListener('fullscreenchange', updateViewportNow);
+      doc.removeEventListener('webkitfullscreenchange', updateViewportNow);
+      if (dprMql) dprMql.removeEventListener('change', onDprChange);
       observer?.disconnect();
       if (idleTimerRef.current) win.clearTimeout(idleTimerRef.current);
     };
-  }, [designDims.height, designDims.width, getHostEnv, syncFullscreenState]);
+  }, [getHostEnv, syncFullscreenState]);
 
   const handleCloseProjector = useCallback(async () => {
     const { doc, win } = getHostEnv();
@@ -432,9 +520,12 @@ export function ProjectorOutputContent({
   return (
     <div
       ref={containerRef}
+      data-projector-root="true"
+      data-viewport-width={viewportSize.width}
+      data-viewport-height={viewportSize.height}
       onMouseMove={handleMouseMove}
       onDoubleClick={() => void handleToggleFullscreen()}
-      className={`relative w-screen h-screen bg-black overflow-hidden select-none ${
+      className={`fixed inset-0 w-full h-full bg-black overflow-hidden select-none ${
         cursorHidden ? 'cursor-none' : 'cursor-default'
       }`}
     >
@@ -473,7 +564,7 @@ export function ProjectorOutputContent({
         mediaIsPlaying={liveState.mediaIsPlaying}
         mediaVolume={liveState.mediaVolume}
         scale={scale}
-        designResolution={designResolution}
+        designResolution={effectiveDesignResolution}
       />
 
       {showControls && (
@@ -481,6 +572,12 @@ export function ProjectorOutputContent({
           onDoubleClick={(e) => e.stopPropagation()}
           className="fixed top-4 right-4 z-50 flex items-center gap-2 rounded-xl bg-black/88 border border-white/15 p-1.5 shadow-2xl"
         >
+          <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono tabular-nums text-emerald-300/95 border-r border-white/10">
+            {viewportSize.width}×{viewportSize.height}
+            <span className="text-[10px] text-white/55">
+              {shouldAutoFit ? '· Auto' : `· ${designResolution}`}
+            </span>
+          </span>
           <button
             type="button"
             onClick={() => void handleToggleFullscreen()}
@@ -528,6 +625,7 @@ export function ProjectorOutputView() {
       fallbackTheme={defaultTheme}
       targetMonitorId={settings.display.projectorMonitorId}
       designResolution={settings.display.projectorResolution}
+      autoFitToScreen={settings.display.autoFitToProjectorScreen !== false}
     />
   );
 }

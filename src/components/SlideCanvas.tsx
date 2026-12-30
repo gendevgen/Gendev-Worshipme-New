@@ -1233,17 +1233,22 @@ export const SlideCanvas = React.memo(function SlideCanvas({
   const [audioHost, setAudioHost] = useState<MediaAudioHost>('projector');
   const [audioSinkId, setAudioSinkId] = useState<string>(() => getSavedAudioSinkId());
   const domFitPassesRef = React.useRef(0);
-  const designDims = useMemo(() => resolveDesignResolution(designResolution), [designResolution]);
+  const designDims = useMemo(
+    () => resolveDesignResolution(designResolution, thumbnailMode ? null : measuredBox),
+    [designResolution, thumbnailMode, measuredBox]
+  );
 
   React.useEffect(() => {
     if (isBlackScreen || thumbnailMode) return;
     const el = canvasRef.current;
     if (!el || typeof window === 'undefined') return;
+    const ownerDoc = el.ownerDocument ?? document;
+    const ownerWin = ownerDoc.defaultView ?? window;
     let rafId = 0;
     const updateSizeNow = () => {
       const rect = el.getBoundingClientRect();
-      const w = Math.round(rect.width);
-      const h = Math.round(rect.height);
+      const w = Math.round(rect.width || el.clientWidth);
+      const h = Math.round(rect.height || el.clientHeight);
       if (w > 0 && h > 0) {
         setMeasuredBox((prev) =>
           prev && prev.width === w && prev.height === h ? prev : { width: w, height: h }
@@ -1252,24 +1257,27 @@ export const SlideCanvas = React.memo(function SlideCanvas({
     };
     const scheduleUpdate = () => {
       if (rafId) return;
-      rafId = window.requestAnimationFrame(() => {
+      rafId = ownerWin.requestAnimationFrame(() => {
         rafId = 0;
         updateSizeNow();
       });
     };
     updateSizeNow();
-    if (typeof ResizeObserver === 'function') {
-      const observer = new ResizeObserver(scheduleUpdate);
+    ownerWin.addEventListener('resize', scheduleUpdate);
+    ownerWin.visualViewport?.addEventListener('resize', scheduleUpdate);
+    ownerDoc.addEventListener('fullscreenchange', scheduleUpdate);
+    const RO = (ownerWin as Window & { ResizeObserver?: typeof ResizeObserver }).ResizeObserver ?? ResizeObserver;
+    let observer: ResizeObserver | null = null;
+    if (typeof RO === 'function') {
+      observer = new RO(scheduleUpdate);
       observer.observe(el);
-      return () => {
-        if (rafId) window.cancelAnimationFrame(rafId);
-        observer.disconnect();
-      };
     }
-    window.addEventListener('resize', scheduleUpdate);
     return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', scheduleUpdate);
+      if (rafId) ownerWin.cancelAnimationFrame(rafId);
+      ownerWin.removeEventListener('resize', scheduleUpdate);
+      ownerWin.visualViewport?.removeEventListener('resize', scheduleUpdate);
+      ownerDoc.removeEventListener('fullscreenchange', scheduleUpdate);
+      observer?.disconnect();
     };
   }, [isBlackScreen, thumbnailMode]);
 
@@ -2216,8 +2224,6 @@ export const SlideCanvas = React.memo(function SlideCanvas({
       isClearScreen ||
       isLogoScreen ||
       isEmergencyScreen ||
-      isRosterSlide ||
-      isPrayerOrStructuredSlide ||
       !slide
     ) {
       return;
@@ -2225,7 +2231,8 @@ export const SlideCanvas = React.memo(function SlideCanvas({
     const safeEl = safeAreaRef.current;
     const innerEl = fitInnerRef.current;
     if (!safeEl || !innerEl || typeof window === 'undefined') return;
-    const cs = window.getComputedStyle(safeEl);
+    const ownerWin = safeEl.ownerDocument?.defaultView ?? window;
+    const cs = ownerWin.getComputedStyle(safeEl);
     const padL = parseFloat(cs.paddingLeft) || 0;
     const padR = parseFloat(cs.paddingRight) || 0;
     const padT = parseFloat(cs.paddingTop) || 0;
@@ -2234,15 +2241,23 @@ export const SlideCanvas = React.memo(function SlideCanvas({
     const availH = Math.max(28, safeEl.clientHeight - padT - padB);
 
     const frameEl = innerEl.querySelector<HTMLElement>('[data-text-frame="true"]');
-    const usedW = Math.max(innerEl.scrollWidth, frameEl ? frameEl.scrollWidth : 0);
-    const usedH = Math.max(innerEl.scrollHeight, frameEl ? frameEl.scrollHeight : 0);
+    const usedW = Math.max(
+      innerEl.scrollWidth,
+      innerEl.offsetWidth,
+      frameEl ? Math.max(frameEl.scrollWidth, frameEl.offsetWidth) : 0
+    );
+    const usedH = Math.max(
+      innerEl.scrollHeight,
+      innerEl.offsetHeight,
+      frameEl ? Math.max(frameEl.scrollHeight, frameEl.offsetHeight) : 0
+    );
     const frameWOverflow = frameEl ? frameEl.scrollWidth > frameEl.clientWidth + 2 : false;
     const safeWOverflow = safeEl.scrollWidth > safeEl.clientWidth + 2;
     const safeHOverflow = safeEl.scrollHeight > safeEl.clientHeight + 2;
 
     if (
       (usedW > availW + 2 || usedH > availH + 2 || frameWOverflow || safeWOverflow || safeHOverflow) &&
-      domFitPassesRef.current < 4
+      domFitPassesRef.current < 7
     ) {
       const ratioW = usedW > availW + 2 ? availW / usedW : 1;
       const ratioH = usedH > availH + 2 ? availH / usedH : 1;
@@ -2254,7 +2269,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
           : 1;
       const worstRatio = Math.min(ratioW, ratioH, safeRatioW, safeRatioH, frameRatioW);
       const damped = worstRatio < 0.99 ? Math.max(0.24, Math.min(0.98, worstRatio * 0.96)) : 0.96;
-      const nextScale = Math.max(0.2, Number((domFitScale * damped).toFixed(4)));
+      const nextScale = Math.max(0.18, Number((domFitScale * damped).toFixed(4)));
       if (nextScale < domFitScale - 0.004) {
         domFitPassesRef.current += 1;
         setDomFitScale(nextScale);
@@ -2525,73 +2540,102 @@ export const SlideCanvas = React.memo(function SlideCanvas({
 
       {/* Layer Tengah: Editable Logo / Emergency Screen OR Foreground Slide Text */}
       {isLogoScreen || isEmergencyScreen ? (
-        <div
-          className="relative z-10 w-full h-full flex flex-col items-center justify-center p-4 overflow-hidden"
-          style={{
-            backgroundColor:
-              !isEmergencyScreen && resolvedLogoCfg.backgroundColor
-                ? resolvedLogoCfg.backgroundColor
-                : 'rgba(0, 0, 0, 0.72)',
-          }}
-        >
-          {isLogoScreen && !isEmergencyScreen && resolvedLogoBgUrl && (
-            <>
-              <img
-                src={resolvedLogoBgUrl}
-                alt="Latar Logo"
-                referrerPolicy="no-referrer"
-                decoding="async"
-                className="absolute inset-0 w-full h-full object-cover"
-              />
-              <div className="absolute inset-0 bg-black/45 pointer-events-none" />
-            </>
-          )}
-          <div className="relative z-10 max-w-[86%] text-center flex flex-col items-center">
-            {isLogoScreen && !isEmergencyScreen && resolvedLogoCfg.showLogoImage && resolvedLogoImgUrl && (
-              <img
-                src={resolvedLogoImgUrl}
-                alt={resolvedLogoCfg.title || 'Logo Gereja'}
-                referrerPolicy="no-referrer"
-                decoding="async"
-                className="object-contain drop-shadow-[0_8px_28px_rgba(0,0,0,0.8)]"
-                style={{
-                  maxHeight: `${Math.max(28, Math.round((resolvedLogoCfg.logoSizePx || 240) * effectiveScale))}px`,
-                  maxWidth: `${Math.max(48, Math.round((resolvedLogoCfg.logoSizePx || 240) * 1.8 * effectiveScale))}px`,
-                  marginBottom: resolvedLogoCfg.showLogoText ? `${Math.max(4, Math.round(28 * effectiveScale))}px` : 0,
-                }}
-              />
-            )}
-            {(isEmergencyScreen || resolvedLogoCfg.showLogoText !== false) && (
-              <>
-                <p
-                  className="font-display font-bold tracking-tight leading-tight whitespace-pre-wrap"
-                  style={{
-                    color: !isEmergencyScreen && resolvedLogoCfg.textColor ? resolvedLogoCfg.textColor : '#FFFFFF',
-                    fontSize: `${Math.max(9, Math.round(78 * effectiveScale))}px`,
-                    textShadow: '0 4px 24px rgba(0,0,0,0.9)',
-                  }}
-                >
-                  {isEmergencyScreen && emergencyMessage
-                    ? emergencyMessage
-                    : resolvedLogoCfg.title || churchName}
-                </p>
-                {isLogoScreen && !isEmergencyScreen && resolvedLogoCfg.subtitle?.trim() && (
-                  <p
-                    className="font-sans font-medium text-amber-200/95 tracking-wide whitespace-pre-wrap"
+        (() => {
+          const heroMsg =
+            isEmergencyScreen && emergencyMessage
+              ? emergencyMessage
+              : resolvedLogoCfg.title || churchName;
+          const heroLen = heroMsg.trim().length;
+          const baseHeroFont =
+            heroLen <= 28 ? 78 : heroLen <= 60 ? 64 : heroLen <= 120 ? 50 : 38;
+          const cappedLogoPx = Math.min(
+            resolvedLogoCfg.logoSizePx || 240,
+            Math.round(designDims.height * 0.45)
+          );
+          return (
+            <div
+              className="relative z-10 w-full h-full flex flex-col items-center justify-center p-4 overflow-hidden"
+              style={{
+                backgroundColor:
+                  !isEmergencyScreen && resolvedLogoCfg.backgroundColor
+                    ? resolvedLogoCfg.backgroundColor
+                    : 'rgba(0, 0, 0, 0.72)',
+              }}
+            >
+              {isLogoScreen && !isEmergencyScreen && resolvedLogoBgUrl && (
+                <>
+                  <img
+                    src={resolvedLogoBgUrl}
+                    alt="Latar Logo"
+                    referrerPolicy="no-referrer"
+                    decoding="async"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-black/45 pointer-events-none" />
+                </>
+              )}
+              <div className="relative z-10 max-w-[88%] max-h-[90%] text-center flex flex-col items-center justify-center overflow-hidden">
+                {isLogoScreen && !isEmergencyScreen && resolvedLogoCfg.showLogoImage && resolvedLogoImgUrl && (
+                  <img
+                    src={resolvedLogoImgUrl}
+                    alt={resolvedLogoCfg.title || 'Logo Gereja'}
+                    referrerPolicy="no-referrer"
+                    decoding="async"
+                    className="object-contain drop-shadow-[0_8px_28px_rgba(0,0,0,0.8)] shrink-0"
                     style={{
-                      marginTop: `${Math.max(3, Math.round(16 * effectiveScale))}px`,
-                      fontSize: `${Math.max(6, Math.round(32 * effectiveScale))}px`,
-                      textShadow: '0 2px 12px rgba(0,0,0,0.9)',
+                      maxHeight: `${Math.max(28, Math.round(cappedLogoPx * effectiveScale))}px`,
+                      maxWidth: `${Math.max(48, Math.round(cappedLogoPx * 1.8 * effectiveScale))}px`,
+                      marginBottom: resolvedLogoCfg.showLogoText ? `${Math.max(4, Math.round(24 * effectiveScale))}px` : 0,
                     }}
-                  >
-                    {resolvedLogoCfg.subtitle}
-                  </p>
+                  />
                 )}
-              </>
-            )}
-          </div>
-        </div>
+                {(isEmergencyScreen || resolvedLogoCfg.showLogoText !== false) && (
+                  <>
+                    <p
+                      className="font-display font-bold tracking-tight leading-tight whitespace-pre-wrap break-words max-w-full"
+                      style={{
+                        color: !isEmergencyScreen && resolvedLogoCfg.textColor ? resolvedLogoCfg.textColor : '#FFFFFF',
+                        fontSize: `${Math.max(9, Math.round(baseHeroFont * effectiveScale))}px`,
+                        textShadow: '0 4px 24px rgba(0,0,0,0.9)',
+                      }}
+                    >
+                      {heroMsg}
+                    </p>
+                    {isLogoScreen && !isEmergencyScreen && resolvedLogoCfg.subtitle?.trim() && (
+                      <p
+                        className="font-sans font-medium text-amber-200/95 tracking-wide whitespace-pre-wrap break-words max-w-full"
+                        style={{
+                          marginTop: `${Math.max(3, Math.round(16 * effectiveScale))}px`,
+                          fontSize: `${Math.max(6, Math.round(32 * effectiveScale))}px`,
+                          textShadow: '0 2px 12px rgba(0,0,0,0.9)',
+                        }}
+                      >
+                        {resolvedLogoCfg.subtitle}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })()
       ) : !isClearScreen && slide ? (
+        (() => {
+          const activeSafePadPct = isScriptureSlide
+            ? Math.min(24, Math.max(1, Number(resolvedBibleTyp.safeAreaPaddingPct ?? 5)))
+            : Math.min(24, Math.max(1, Number(safePadPct ?? 4)));
+          const activeBottomPadPct =
+            alertVisible && alertMessage.trim() ? Math.max(activeSafePadPct, 15) : activeSafePadPct;
+          const resolvedCanvasH = measuredBox?.height || Math.round(designDims.height * scale);
+          const safePadTopPx =
+            resolvedCanvasH > 0
+              ? `${Math.max(2, Number(((resolvedCanvasH * activeSafePadPct) / 100).toFixed(1)))}px`
+              : `${activeSafePadPct}%`;
+          const safePadBottomPx =
+            resolvedCanvasH > 0
+              ? `${Math.max(2, Number(((resolvedCanvasH * activeBottomPadPct) / 100).toFixed(1)))}px`
+              : `${activeBottomPadPct}%`;
+          return (
         <div
           ref={safeAreaRef}
           data-slide-safe-area="true"
@@ -2604,11 +2648,10 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                 ? 'flex-end'
                 : 'center'
               : justifyContent,
-            padding: `${isScriptureSlide ? resolvedBibleTyp.safeAreaPaddingPct : safePadPct}%`,
-            paddingBottom:
-              alertVisible && alertMessage.trim()
-                ? `${Math.max(isScriptureSlide ? resolvedBibleTyp.safeAreaPaddingPct : safePadPct, 15)}%`
-                : `${isScriptureSlide ? resolvedBibleTyp.safeAreaPaddingPct : safePadPct}%`,
+            paddingLeft: `${activeSafePadPct}%`,
+            paddingRight: `${activeSafePadPct}%`,
+            paddingTop: safePadTopPx,
+            paddingBottom: safePadBottomPx,
             textAlign: isScriptureSlide ? resolvedBibleTyp.textAlign : textAlign,
           }}
         >
@@ -4250,6 +4293,8 @@ export const SlideCanvas = React.memo(function SlideCanvas({
           })()}
           </div>
         </div>
+          );
+        })()
       ) : null}
 
       {/* EasyWorship Live Alert / Lower-Third Bar (overlays cleanly without interrupting lyrics) */}

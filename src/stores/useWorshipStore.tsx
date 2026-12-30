@@ -300,7 +300,8 @@ const DEFAULT_SETTINGS_CLIENT: AppSettings = {
   display: {
     projectorMonitorId: 'display-2',
     stageMonitorId: 'display-3',
-    projectorResolution: '1920x1080',
+    projectorResolution: 'auto',
+    autoFitToProjectorScreen: true,
     fullscreenOnLaunch: true,
     outputPosition: {
       useCustomPosition: false,

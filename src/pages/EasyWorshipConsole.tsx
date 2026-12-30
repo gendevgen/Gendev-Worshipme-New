@@ -127,7 +127,13 @@ import {
   dispatchAttachSongToPreviewMedia,
   saveMediaSongBinding,
 } from '@/src/utils/mediaLyricsSync';
-import { deduplicateSongLyrics, generateSlidesFromLyrics, resolveFontStack } from '@/src/utils/dynamicLyrics';
+import {
+  PROJECTOR_RESOLUTION_OPTIONS,
+  deduplicateSongLyrics,
+  generateSlidesFromLyrics,
+  resolveDesignResolution,
+  resolveFontStack,
+} from '@/src/utils/dynamicLyrics';
 import {
   analyzeSongCuesHeuristic,
   extractManualCuesFromRawLyrics,
@@ -226,6 +232,7 @@ import type {
   MediaItem,
   MotionLyricLayout,
   PlaylistItem,
+  ProjectorResolutionPreset,
   RemoteDevice,
   SlideContent,
   Song,
@@ -1027,6 +1034,17 @@ export function EasyWorshipConsole() {
   const [projectorFullscreenPref, setProjectorFullscreenPref] = useState(
     Boolean(settings.display.fullscreenOnLaunch)
   );
+  const [projectorResolutionDraft, setProjectorResolutionDraft] = useState<ProjectorResolutionPreset>(
+    settings.display.projectorResolution || 'auto'
+  );
+  const [projectorAutoFitDraft, setProjectorAutoFitDraft] = useState<boolean>(
+    settings.display.autoFitToProjectorScreen !== false
+  );
+  const [detectedProjectorSize, setDetectedProjectorSize] = useState<{
+    width: number;
+    height: number;
+    isFullscreen?: boolean;
+  } | null>(null);
   const [outputPosDraft, setOutputPosDraft] = useState({
     useCustomPosition: Boolean(settings.display.outputPosition?.useCustomPosition),
     left: settings.display.outputPosition?.left ?? 1920,
@@ -2136,6 +2154,8 @@ export function EasyWorshipConsole() {
   useEffect(() => {
     setProjectorMonitorId(settings.display.projectorMonitorId || 'display-2');
     setProjectorFullscreenPref(Boolean(settings.display.fullscreenOnLaunch));
+    setProjectorResolutionDraft(settings.display.projectorResolution || 'auto');
+    setProjectorAutoFitDraft(settings.display.autoFitToProjectorScreen !== false);
     setOutputPosDraft({
       useCustomPosition: Boolean(settings.display.outputPosition?.useCustomPosition),
       left: settings.display.outputPosition?.left ?? 1920,
@@ -2143,19 +2163,49 @@ export function EasyWorshipConsole() {
       width: settings.display.outputPosition?.width ?? 1920,
       height: settings.display.outputPosition?.height ?? 1080,
     });
-  }, [settings.display.fullscreenOnLaunch, settings.display.outputPosition, settings.display.projectorMonitorId]);
+  }, [
+    settings.display.autoFitToProjectorScreen,
+    settings.display.fullscreenOnLaunch,
+    settings.display.outputPosition,
+    settings.display.projectorMonitorId,
+    settings.display.projectorResolution,
+  ]);
 
   useEffect(() => {
     const unsub = subscribeOutputWindowStatus((snap) => {
       if (!isTauriDesktop()) {
         setProjectorWindowActive(snap.projectorOpen);
       }
+      setDetectedProjectorSize(snap.detectedProjectorSize ?? null);
     });
     if (isTauriDesktop()) {
       void isOutputWindowOpen('projector').then(setProjectorWindowActive);
     }
     return unsub;
   }, []);
+
+  const activeProjectorSizeForAspect = useMemo(() => {
+    if (detectedProjectorSize && detectedProjectorSize.width > 0 && detectedProjectorSize.height > 0) {
+      return detectedProjectorSize;
+    }
+    const targetMon = availableMonitors.find(
+      (m) => m.id === (settings.display.projectorMonitorId || 'display-2') && !m.isPrimary
+    );
+    if (targetMon && targetMon.width > 0 && targetMon.height > 0) {
+      return { width: targetMon.width, height: targetMon.height };
+    }
+    return null;
+  }, [availableMonitors, detectedProjectorSize, settings.display.projectorMonitorId]);
+
+  const activeProjectorDesignRes =
+    settings.display.autoFitToProjectorScreen !== false || !settings.display.projectorResolution
+      ? 'auto'
+      : settings.display.projectorResolution;
+
+  const consoleMonitorAspectRatio = useMemo(() => {
+    const dims = resolveDesignResolution(activeProjectorDesignRes, activeProjectorSizeForAspect);
+    return Math.max(4 / 3, Math.min(21 / 9, dims.aspectRatio || 16 / 9));
+  }, [activeProjectorDesignRes, activeProjectorSizeForAspect]);
 
   const refreshProjectorStatus = useCallback(async (promptBrowserPermission = false) => {
     const mons = await getAvailableMonitors(promptBrowserPermission).catch(() => []);
@@ -5323,7 +5373,10 @@ export function EasyWorshipConsole() {
               {/* MODE GAMBAR: Height-Capped 16:9 Stage Preview Monitor leaving generous room for slide list */}
               {previewDisplayMode === 'image' && (
                 <div className="px-3 pt-2 pb-1.5 shrink-0 space-y-1.5 border-b border-white/[0.06] bg-[#0B0818]/45">
-                  <div className="h-[138px] lg:h-[156px] xl:h-[178px] 2xl:h-[218px] max-w-full aspect-video mx-auto rounded-lg overflow-hidden border border-white/[0.14] bg-black shadow-[0_6px_24px_rgba(6,3,22,0.65)] pointer-events-none select-none relative">
+                  <div
+                    className="h-[138px] lg:h-[156px] xl:h-[178px] 2xl:h-[218px] max-w-full mx-auto rounded-lg overflow-hidden border border-white/[0.14] bg-black shadow-[0_6px_24px_rgba(6,3,22,0.65)] pointer-events-none select-none relative"
+                    style={{ aspectRatio: String(consoleMonitorAspectRatio) }}
+                  >
                     <SlideCanvas
                       slide={previewSlide}
                       peerSlides={previewState.item?.slides}
@@ -5342,7 +5395,7 @@ export function EasyWorshipConsole() {
                       animationNonce={previewAnimNonce}
                       animateBackdrop={!pauseMonitorAnimations && !settings.general?.lowSpecMode}
                       scale={0.28}
-                      designResolution={settings.display.projectorResolution}
+                      designResolution={activeProjectorDesignRes}
                     />
                   </div>
                   {previewSlideCount > 1 && (
@@ -5731,7 +5784,10 @@ export function EasyWorshipConsole() {
                 </div>
 
                 <div className="px-2.5 pt-2.5 pb-2 shrink-0">
-                  <div className="w-full aspect-video rounded-lg overflow-hidden border border-white/[0.14] bg-black shadow-[0_6px_22px_rgba(10,6,32,0.65)] pointer-events-none select-none">
+                  <div
+                    className="w-full rounded-lg overflow-hidden border border-white/[0.14] bg-black shadow-[0_6px_22px_rgba(10,6,32,0.65)] pointer-events-none select-none"
+                    style={{ aspectRatio: String(consoleMonitorAspectRatio) }}
+                  >
                     <SlideCanvas
                       slide={liveSlide}
                       peerSlides={liveState.item?.slides}
@@ -5768,7 +5824,7 @@ export function EasyWorshipConsole() {
                       animationNonce={liveAnimNonce}
                       animateBackdrop={!pauseMonitorAnimations && !settings.general?.lowSpecMode}
                       scale={0.24}
-                      designResolution={settings.display.projectorResolution}
+                      designResolution={activeProjectorDesignRes}
                     />
                   </div>
                 </div>
@@ -5899,7 +5955,14 @@ export function EasyWorshipConsole() {
                   <div className="min-w-0">
                     <div className="text-slate-400">Resolusi</div>
                     <div className="font-medium text-slate-100 font-mono tabular-nums truncate">
-                      {settings.display.projectorResolution || '1920x1080'}
+                      {detectedProjectorSize
+                        ? `${detectedProjectorSize.width}×${detectedProjectorSize.height}`
+                        : settings.display.projectorResolution === 'auto' ||
+                          settings.display.autoFitToProjectorScreen !== false
+                        ? activeProjectorSizeForAspect
+                          ? `Auto (${activeProjectorSizeForAspect.width}×${activeProjectorSizeForAspect.height})`
+                          : 'Otomatis'
+                        : settings.display.projectorResolution}
                     </div>
                   </div>
                   <div className="min-w-0">
@@ -8858,7 +8921,8 @@ export function EasyWorshipConsole() {
                           </div>
                           <div
                             data-testid="bible-preview-monitor"
-                            className="gw-keep-dark w-full aspect-video rounded-lg overflow-hidden border border-violet-400/35 bg-black shadow-[0_6px_18px_rgba(0,0,0,0.65)] pointer-events-none select-none relative"
+                            className="gw-keep-dark w-full rounded-lg overflow-hidden border border-violet-400/35 bg-black shadow-[0_6px_18px_rgba(0,0,0,0.65)] pointer-events-none select-none relative"
+                            style={{ aspectRatio: String(consoleMonitorAspectRatio) }}
                           >
                             <SlideCanvas
                               slide={biblePreviewSlide}
@@ -8881,7 +8945,7 @@ export function EasyWorshipConsole() {
                               animationNonce={previewAnimNonce}
                               animateBackdrop={!pauseMonitorAnimations && !settings.general?.lowSpecMode}
                               scale={0.18}
-                              designResolution={settings.display.projectorResolution}
+                              designResolution={activeProjectorDesignRes}
                             />
                           </div>
                           <div className="flex items-center justify-between gap-1 text-[10px] text-violet-200/80 truncate">
@@ -8910,7 +8974,8 @@ export function EasyWorshipConsole() {
                           </div>
                           <div
                             data-testid="bible-live-monitor"
-                            className="gw-keep-dark w-full aspect-video rounded-lg overflow-hidden border border-emerald-400/35 bg-black shadow-[0_6px_18px_rgba(0,0,0,0.65)] pointer-events-none select-none relative"
+                            className="gw-keep-dark w-full rounded-lg overflow-hidden border border-emerald-400/35 bg-black shadow-[0_6px_18px_rgba(0,0,0,0.65)] pointer-events-none select-none relative"
+                            style={{ aspectRatio: String(consoleMonitorAspectRatio) }}
                           >
                             <SlideCanvas
                               slide={liveSlide}
@@ -8948,7 +9013,7 @@ export function EasyWorshipConsole() {
                               animationNonce={liveAnimNonce}
                               animateBackdrop={!pauseMonitorAnimations && !settings.general?.lowSpecMode}
                               scale={0.18}
-                              designResolution={settings.display.projectorResolution}
+                              designResolution={activeProjectorDesignRes}
                             />
                           </div>
                           <div className="flex items-center justify-between gap-1 text-[10px] text-violet-200/80 truncate">
@@ -10521,6 +10586,49 @@ export function EasyWorshipConsole() {
               </div>
             </div>
 
+            <div className="space-y-2">
+              <label className="text-violet-200 font-medium block">
+                Resolusi &amp; Rasio Kanvas Proyektor
+              </label>
+              <select
+                value={projectorResolutionDraft}
+                onChange={(e) => {
+                  const val = e.target.value as ProjectorResolutionPreset;
+                  setProjectorResolutionDraft(val);
+                  if (val === 'auto') {
+                    setProjectorAutoFitDraft(true);
+                  }
+                }}
+                className="w-full h-9 rounded-lg border border-violet-400/25 bg-[#161034] text-violet-50 px-3 text-xs"
+              >
+                {PROJECTOR_RESOLUTION_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-violet-400/20 bg-[#120C29] px-3 py-2.5">
+              <div>
+                <p className="font-medium text-white">Penuhi Layar Proyektor Otomatis (Anti-Terpotong)</p>
+                <p className="text-[11px] text-violet-200/70">
+                  Otomatis membaca ukuran asli layar HDMI/Extend (16:9, 16:10, 4:3, maupun 4K) agar teks &amp; tema penuh presisi tanpa terpotong
+                </p>
+              </div>
+              <Switch
+                checked={projectorAutoFitDraft}
+                onCheckedChange={(checked) => {
+                  setProjectorAutoFitDraft(checked);
+                  if (checked) {
+                    setProjectorResolutionDraft('auto');
+                  } else if (projectorResolutionDraft === 'auto') {
+                    setProjectorResolutionDraft('1920x1080');
+                  }
+                }}
+              />
+            </label>
+
             <label className="flex items-center justify-between gap-3 rounded-xl border border-violet-400/20 bg-[#120C29] px-3 py-2.5">
               <div>
                 <p className="font-medium text-white">Layar Penuh Otomatis di Proyektor HDMI</p>
@@ -10547,6 +10655,8 @@ export function EasyWorshipConsole() {
                       display: {
                         ...settings.display,
                         projectorMonitorId,
+                        projectorResolution: projectorResolutionDraft,
+                        autoFitToProjectorScreen: projectorAutoFitDraft,
                         fullscreenOnLaunch: projectorFullscreenPref,
                         outputPosition: nextPos,
                       },
@@ -10604,6 +10714,8 @@ export function EasyWorshipConsole() {
                     display: {
                       ...settings.display,
                       projectorMonitorId,
+                      projectorResolution: projectorResolutionDraft,
+                      autoFitToProjectorScreen: projectorAutoFitDraft,
                       fullscreenOnLaunch: projectorFullscreenPref,
                       outputPosition: {
                         ...outputPosDraft,

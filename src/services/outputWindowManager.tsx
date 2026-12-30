@@ -33,6 +33,12 @@ export interface OpenOutputWindowOptions {
 export interface OutputWindowStatusSnapshot {
   projectorOpen: boolean;
   stageOpen: boolean;
+  detectedProjectorSize?: {
+    width: number;
+    height: number;
+    dpr?: number;
+    isFullscreen?: boolean;
+  } | null;
 }
 
 interface SnapshotState {
@@ -46,6 +52,7 @@ interface SnapshotState {
   projectorMonitorId: string;
   stageMonitorId: string;
   projectorResolution: string;
+  autoFitToProjectorScreen: boolean;
 }
 
 const DEFAULT_LIVE: LiveState = {
@@ -86,8 +93,11 @@ let latestSnapshot: SnapshotState = {
   churchName: 'Gereja Kristen Modern',
   projectorMonitorId: 'display-2',
   stageMonitorId: 'display-3',
-  projectorResolution: '1920x1080',
+  projectorResolution: 'auto',
+  autoFitToProjectorScreen: true,
 };
+
+let detectedProjectorMetrics: OutputWindowStatusSnapshot['detectedProjectorSize'] = null;
 
 const stateSubscribers = new Set<(snap: SnapshotState) => void>();
 const statusSubscribers = new Set<(status: OutputWindowStatusSnapshot) => void>();
@@ -245,6 +255,7 @@ export function getOutputWindowStatusSnapshot(): OutputWindowStatusSnapshot {
     stageOpen:
       virtualOutputActive.stage ||
       Boolean(activePopups.stage && !activePopups.stage.closed),
+    detectedProjectorSize: detectedProjectorMetrics,
   };
 }
 
@@ -296,7 +307,8 @@ export function syncPopupOutputState(
     fallbackTheme: cachedResolvedDefaultTheme,
     projectorMonitorId: settings.display.projectorMonitorId || 'display-2',
     stageMonitorId: settings.display.stageMonitorId || 'display-3',
-    projectorResolution: settings.display.projectorResolution || '1920x1080',
+    projectorResolution: settings.display.projectorResolution || 'auto',
+    autoFitToProjectorScreen: settings.display.autoFitToProjectorScreen !== false,
   };
   if (stateSubscribers.size > 0) {
     emitStateSnapshot();
@@ -345,6 +357,18 @@ function PopupOutputHost({
       fallbackTheme={snap.fallbackTheme}
       targetMonitorId={snap.projectorMonitorId}
       designResolution={snap.projectorResolution}
+      autoFitToScreen={snap.autoFitToProjectorScreen}
+      onViewportMetricsChange={(metrics) => {
+        if (
+          !detectedProjectorMetrics ||
+          detectedProjectorMetrics.width !== metrics.width ||
+          detectedProjectorMetrics.height !== metrics.height ||
+          detectedProjectorMetrics.isFullscreen !== metrics.isFullscreen
+        ) {
+          detectedProjectorMetrics = metrics;
+          emitStatusSnapshot();
+        }
+      }}
       onClosePopup={onClosePopup}
     />
   );
@@ -441,10 +465,10 @@ function resolveTargetBounds(
     if (picked) {
       return {
         rect: {
-          left: picked.availLeft ?? picked.left ?? 0,
-          top: picked.availTop ?? picked.top ?? 0,
-          width: picked.availWidth || picked.width || 1920,
-          height: picked.availHeight || picked.height || 1080,
+          left: picked.left ?? picked.availLeft ?? 0,
+          top: picked.top ?? picked.availTop ?? 0,
+          width: picked.width || picked.availWidth || 1920,
+          height: picked.height || picked.availHeight || 1080,
         },
         matchedScreen: picked,
         isExtendedWindow: screens.length > 1 || Boolean(scr.isExtended),
@@ -502,6 +526,9 @@ function shouldAutoFullscreen(
 
 function cleanupPopupKind(kind: OutputWindowKind) {
   virtualOutputActive[kind] = false;
+  if (kind === 'projector') {
+    detectedProjectorMetrics = null;
+  }
   const root = activeRoots[kind];
   if (root) {
     try {
@@ -623,8 +650,11 @@ export async function openOutputWindow(
   bindOpenerUnloadCleanup();
 
   const initialBounds = resolveTargetBounds(monitorId, outputPosition);
+  const isCustomTarget = monitorId === 'custom' || Boolean(outputPosition?.useCustomPosition);
   const hasDedicatedSecondaryScreen = Boolean(
-    initialBounds.matchedScreen && !initialBounds.matchedScreen.isPrimary
+    (initialBounds.matchedScreen && !initialBounds.matchedScreen.isPrimary) ||
+      isCustomTarget ||
+      (monitorId !== 'display-1' && initialBounds.isExtendedWindow)
   );
 
   if (kind === 'stage') {
@@ -685,6 +715,12 @@ export async function openOutputWindow(
           .catch(() => {});
       }
     }
+    try {
+      const PopupEventCtor = (existing as Window & typeof globalThis).Event ?? Event;
+      existing.dispatchEvent(new PopupEventCtor('resize'));
+    } catch {
+      // Ignore synthetic resize error
+    }
     emitStatusSnapshot();
     return {
       ok: true,
@@ -738,6 +774,8 @@ export async function openOutputWindow(
     const pDoc = popup.document;
     pDoc.documentElement.lang = 'id';
     pDoc.documentElement.className = document.documentElement.className || 'dark';
+    pDoc.documentElement.style.cssText =
+      'width:100%;height:100%;margin:0;padding:0;overflow:hidden;background-color:#000000;';
     pDoc.title = title;
 
     if (pDoc.head) {
@@ -745,6 +783,11 @@ export async function openOutputWindow(
       const metaCharset = pDoc.createElement('meta');
       metaCharset.setAttribute('charset', 'utf-8');
       pDoc.head.appendChild(metaCharset);
+
+      const metaViewport = pDoc.createElement('meta');
+      metaViewport.name = 'viewport';
+      metaViewport.content = 'width=device-width, initial-scale=1.0';
+      pDoc.head.appendChild(metaViewport);
 
       const metaReferrer = pDoc.createElement('meta');
       metaReferrer.name = 'referrer';
@@ -754,16 +797,16 @@ export async function openOutputWindow(
 
     if (pDoc.body) {
       pDoc.body.innerHTML = '';
-      pDoc.body.style.margin = '0';
-      pDoc.body.style.padding = '0';
-      pDoc.body.style.backgroundColor = '#000000';
-      pDoc.body.style.overflow = 'hidden';
+      pDoc.body.style.cssText =
+        'width:100%;height:100%;margin:0;padding:0;overflow:hidden;background-color:#000000;';
     }
 
     cloneDocumentStylesIntoPopup(pDoc);
 
     const mountNode = pDoc.createElement('div');
     mountNode.id = 'output-root';
+    mountNode.style.cssText =
+      'position:fixed;inset:0;width:100%;height:100%;margin:0;padding:0;overflow:hidden;background-color:#000000;';
     pDoc.body.appendChild(mountNode);
 
     const root = createRoot(mountNode);
@@ -835,11 +878,19 @@ export async function openOutputWindow(
           .catch(() => {});
       }
     }
+    try {
+      const PopupEventCtor = (popup as Window & typeof globalThis).Event ?? Event;
+      popup.dispatchEvent(new PopupEventCtor('resize'));
+    } catch {
+      // Ignore synthetic resize error
+    }
   })();
 
   const env = await envPromise;
   const hasConfirmedSecondary = Boolean(
-    initialBounds.matchedScreen && !initialBounds.matchedScreen.isPrimary
+    (initialBounds.matchedScreen && !initialBounds.matchedScreen.isPrimary) ||
+      isCustomTarget ||
+      (monitorId !== 'display-1' && initialBounds.isExtendedWindow)
   );
 
   let message = 'Live Output (Proyektor) dibuka di monitor HDMI.';
