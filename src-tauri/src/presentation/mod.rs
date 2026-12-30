@@ -184,6 +184,7 @@ fn resolve_target_monitor_rect(
 fn apply_borderless_geometry(win: &tauri::WebviewWindow, rect: TargetRect, borderless: bool) {
     let _ = win.set_fullscreen(false);
     if borderless {
+        let _ = win.set_shadow(false);
         let _ = win.set_decorations(false);
         // CRITICAL on mixed-DPI Windows (e.g., 150% laptop + 100% HDMI projector):
         // Keep resizable=true while moving across monitors so WM_DPICHANGED never clamps SetWindowPos.
@@ -193,11 +194,54 @@ fn apply_borderless_geometry(win: &tauri::WebviewWindow, rect: TargetRect, borde
         let _ = win.set_position(PhysicalPosition::new(rect.x, rect.y));
         let _ = win.set_size(PhysicalSize::new(rect.w, rect.h));
         let _ = win.set_resizable(false);
-        let _ = win.set_position(PhysicalPosition::new(rect.x, rect.y));
-        let _ = win.set_size(PhysicalSize::new(rect.w, rect.h));
+        let _ = win.set_shadow(false);
+        let _ = win.set_decorations(false);
+
+        // Closed-loop DWM / non-client border compensation on Windows 10/11:
+        // `set_position` sets outer_position while `set_size` sets inner_size. Even with decorations(false),
+        // Windows can retain an invisible ~7-8px left/right/bottom resize frame (`inner.x > outer.x`),
+        // exposing a 7px desktop/taskbar strip on the left TV edge and clipping 7px off the right edge.
+        // Shift outer_position negatively by `(inner - outer)` so inner_position lands on exact `(rect.x, rect.y)`.
+        for _ in 0..3 {
+            let _ = win.set_size(PhysicalSize::new(rect.w, rect.h));
+            if let (Ok(outer), Ok(inner)) = (win.outer_position(), win.inner_position()) {
+                let frame_left = inner.x - outer.x;
+                let frame_top = inner.y - outer.y;
+                let target_outer_x = rect.x - frame_left;
+                let target_outer_y = rect.y - frame_top;
+                if outer.x != target_outer_x || outer.y != target_outer_y {
+                    let _ = win.set_position(PhysicalPosition::new(target_outer_x, target_outer_y));
+                }
+            } else {
+                let _ = win.set_position(PhysicalPosition::new(rect.x, rect.y));
+            }
+
+            if let (Ok(inner_pos), Ok(inner_sz)) = (win.inner_position(), win.inner_size()) {
+                let err_x = inner_pos.x - rect.x;
+                let err_y = inner_pos.y - rect.y;
+                if err_x == 0 && err_y == 0 && inner_sz.width == rect.w && inner_sz.height == rect.h {
+                    break;
+                }
+                if err_x != 0 || err_y != 0 {
+                    if let Ok(cur_outer) = win.outer_position() {
+                        let _ = win.set_position(PhysicalPosition::new(
+                            cur_outer.x - err_x,
+                            cur_outer.y - err_y,
+                        ));
+                    }
+                }
+                if inner_sz.width != rect.w || inner_sz.height != rect.h {
+                    let _ = win.set_resizable(true);
+                    let _ = win.set_size(PhysicalSize::new(rect.w, rect.h));
+                    let _ = win.set_resizable(false);
+                }
+            }
+        }
+
         let _ = win.set_always_on_top(rect.is_secondary);
     } else {
         let _ = win.set_always_on_top(false);
+        let _ = win.set_shadow(true);
         let _ = win.set_decorations(true);
         let _ = win.set_resizable(true);
         let win_w = ((rect.w as f64) * 0.78).round().clamp(640.0, 1280.0) as u32;
@@ -237,6 +281,7 @@ pub fn open_clean_output_window(
         } else {
             let _ = existing.set_fullscreen(false);
             let _ = existing.set_always_on_top(false);
+            let _ = existing.set_shadow(true);
             let _ = existing.set_decorations(true);
             let _ = existing.set_resizable(true);
             let _ = existing.eval("try{window.dispatchEvent(new Event('resize'));}catch(e){}");
@@ -255,7 +300,7 @@ pub fn open_clean_output_window(
     // PathBuf get percent-encoded into `index.html%3Fview=...` on Windows, producing a blank white 404).
     // Pass the view mode via initialization_script before any JS module runs.
     let init_script = format!(
-        "window.__WORSHIPME_VIEW__ = '{}'; document.documentElement.style.cssText = 'width:100%;height:100%;margin:0;padding:0;overflow:hidden;background-color:#000000;';",
+        "window.__WORSHIPME_VIEW__ = '{}'; document.documentElement.style.cssText = 'width:100vw;height:100vh;margin:0;padding:0;border:0;overflow:hidden;background-color:#000000;';",
         label
     );
 
@@ -268,6 +313,7 @@ pub fn open_clean_output_window(
         })
         .initialization_script(&init_script)
         .decorations(!borderless_now)
+        .shadow(!borderless_now)
         .resizable(true)
         .skip_taskbar(true)
         .focused(false)
@@ -299,12 +345,12 @@ pub fn open_clean_output_window(
     if let Some(rect) = target_rect {
         apply_borderless_geometry(&win, rect, use_borderless);
 
-        // Re-apply physical TV Monitor 2 bounds after WebView2 settles DPI on Windows (+180ms and +450ms)
+        // Re-apply physical TV Monitor 2 bounds after WebView2 settles DPI on Windows
         let app_handle = app.clone();
         let label_owned = label.to_string();
         let monitor_id_owned = monitor_id.to_string();
         std::thread::spawn(move || {
-            for delay_ms in [180_u64, 270_u64, 450_u64] {
+            for delay_ms in [140_u64, 240_u64, 420_u64] {
                 std::thread::sleep(std::time::Duration::from_millis(delay_ms));
                 let app_inner = app_handle.clone();
                 let lbl = label_owned.clone();

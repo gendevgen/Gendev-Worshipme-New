@@ -524,6 +524,28 @@ function shouldAutoFullscreen(
   return !matchedScreen.isPrimary;
 }
 
+function alignPopupToTargetBounds(popup: Window, rect: CustomOutputRect) {
+  try {
+    const left = Math.round(rect.left);
+    const top = Math.round(rect.top);
+    const width = Math.max(320, Math.round(rect.width));
+    const height = Math.max(240, Math.round(rect.height));
+    popup.moveTo(left, top);
+    popup.resizeTo(width, height);
+
+    if (!popup.document?.fullscreenElement) {
+      const outerDiffX = Math.max(0, (popup.outerWidth || 0) - (popup.innerWidth || 0));
+      const frameX = outerDiffX > 0 && outerDiffX <= 48 ? Math.round(outerDiffX / 2) : 0;
+      if (frameX > 0) {
+        popup.moveTo(left - frameX, top);
+        popup.resizeTo(width + frameX * 2, height + frameX);
+      }
+    }
+  } catch {
+    // Ignore if browser clamps cross-screen move/resize
+  }
+}
+
 function cleanupPopupKind(kind: OutputWindowKind) {
   virtualOutputActive[kind] = false;
   if (kind === 'projector') {
@@ -699,12 +721,7 @@ export async function openOutputWindow(
   const existing = activePopups[kind];
 
   if (isPopupHealthy(existing)) {
-    try {
-      existing.moveTo(initialBounds.rect.left, initialBounds.rect.top);
-      existing.resizeTo(initialBounds.rect.width, initialBounds.rect.height);
-    } catch {
-      // Ignore if browser clamps cross-screen move
-    }
+    alignPopupToTargetBounds(existing, initialBounds.rect);
     if (shouldAutoFullscreen(fullscreen, monitorId, initialBounds.matchedScreen)) {
       const rootEl = existing.document.getElementById('output-root')?.firstElementChild as
         | (HTMLElement & { requestFullscreen?: (opts?: unknown) => Promise<void> })
@@ -775,7 +792,7 @@ export async function openOutputWindow(
     pDoc.documentElement.lang = 'id';
     pDoc.documentElement.className = document.documentElement.className || 'dark';
     pDoc.documentElement.style.cssText =
-      'width:100%;height:100%;margin:0;padding:0;overflow:hidden;background-color:#000000;';
+      'width:100vw;height:100vh;min-width:100%;min-height:100%;margin:0;padding:0;border:0;overflow:hidden;background-color:#000000;';
     pDoc.title = title;
 
     if (pDoc.head) {
@@ -798,7 +815,7 @@ export async function openOutputWindow(
     if (pDoc.body) {
       pDoc.body.innerHTML = '';
       pDoc.body.style.cssText =
-        'width:100%;height:100%;margin:0;padding:0;overflow:hidden;background-color:#000000;';
+        'width:100vw;height:100vh;min-width:100%;min-height:100%;margin:0;padding:0;border:0;overflow:hidden;background-color:#000000;';
     }
 
     cloneDocumentStylesIntoPopup(pDoc);
@@ -806,7 +823,7 @@ export async function openOutputWindow(
     const mountNode = pDoc.createElement('div');
     mountNode.id = 'output-root';
     mountNode.style.cssText =
-      'position:fixed;inset:0;width:100%;height:100%;margin:0;padding:0;overflow:hidden;background-color:#000000;';
+      'position:fixed;inset:0;width:100vw;height:100vh;min-width:100%;min-height:100%;margin:0;padding:0;border:0;overflow:hidden;background-color:#000000;';
     pDoc.body.appendChild(mountNode);
 
     const root = createRoot(mountNode);
@@ -860,12 +877,7 @@ export async function openOutputWindow(
       screens = await requestBrowserScreenDetails(window, isTopLevelBrowser);
     }
     const target = resolveTargetBounds(monitorId, outputPosition, screens);
-    try {
-      popup.moveTo(target.rect.left, target.rect.top);
-      popup.resizeTo(target.rect.width, target.rect.height);
-    } catch {
-      // Ignore if browser restricts cross-screen moveTo
-    }
+    alignPopupToTargetBounds(popup, target.rect);
 
     if (shouldAutoFullscreen(fullscreen, monitorId, target.matchedScreen)) {
       const targetEl = (popup.document.getElementById('output-root')?.firstElementChild ||

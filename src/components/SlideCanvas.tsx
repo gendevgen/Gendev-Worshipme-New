@@ -2422,7 +2422,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
             (rawMotionPreset !== 'none' ? MOTION_PALETTES[rawMotionPreset] : undefined) ||
             MOTION_PALETTES.fire_rays!;
           return (
-            <div className="absolute inset-0 overflow-hidden" style={{ background: pal.base }}>
+            <div className="absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] overflow-hidden" style={{ background: pal.base }}>
               <div
                 className={`absolute -inset-[16%] ${shouldAnimateBackdrop ? 'ew-motion-orb' : ''}`}
                 style={{ background: pal.glow1 }}
@@ -2499,7 +2499,11 @@ export const SlideCanvas = React.memo(function SlideCanvas({
               });
             }
           }}
-          className={`absolute inset-0 w-full h-full ${isRoutedVideo ? 'object-contain bg-black' : 'object-cover'}`}
+          className={`absolute ${
+            isRoutedVideo
+              ? 'inset-0 w-full h-full object-contain bg-black'
+              : '-inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] max-w-none object-cover'
+          }`}
         />
       ) : bgType !== 'color' && bgUrl && !imgFailed ? (
         <img
@@ -2509,10 +2513,10 @@ export const SlideCanvas = React.memo(function SlideCanvas({
           loading={thumbnailMode ? 'lazy' : 'eager'}
           decoding="async"
           onError={() => setImgFailed(true)}
-          className={`absolute inset-0 w-full h-full ${
+          className={`absolute ${
             slide?.imageFit === 'contain' || slide?.isVisualSlide
-              ? 'object-contain bg-black'
-              : 'object-cover'
+              ? 'inset-0 w-full h-full object-contain bg-black'
+              : '-inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] max-w-none object-cover'
           }`}
         />
       ) : null}
@@ -2528,7 +2532,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
           if (scrimOpacity <= 0.001) return null;
           return (
             <div
-              className="absolute inset-0 pointer-events-none"
+              className="absolute -inset-[2px] pointer-events-none"
               style={{
                 backgroundColor: isDarkLyricInk
                   ? `rgba(250, 246, 238, ${Math.min(0.45, scrimOpacity)})`

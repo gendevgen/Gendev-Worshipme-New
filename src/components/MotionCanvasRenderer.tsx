@@ -1273,7 +1273,7 @@ export const MotionCanvasRenderer = React.memo(function MotionCanvasRenderer({
           loop
           muted
           playsInline
-          className="absolute inset-0 w-full h-full object-cover will-change-transform"
+          className="absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] max-w-none object-cover will-change-transform"
           style={{
             opacity: resolved.opacity,
             filter: filterStyle,
@@ -1287,7 +1287,7 @@ export const MotionCanvasRenderer = React.memo(function MotionCanvasRenderer({
           loading={thumbnailMode ? 'lazy' : 'eager'}
           decoding="async"
           referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover will-change-transform"
+          className="absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] max-w-none object-cover will-change-transform"
           style={{
             opacity: resolved.opacity,
             filter: filterStyle,
@@ -1299,7 +1299,7 @@ export const MotionCanvasRenderer = React.memo(function MotionCanvasRenderer({
       <canvas
         ref={canvasRef}
         aria-hidden="true"
-        className="absolute inset-0 w-full h-full pointer-events-none block"
+        className="absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] pointer-events-none block"
         style={{
           opacity: hasBaseMedia ? overlayOpacity * resolved.opacity : resolved.opacity,
           filter: filterStyle,

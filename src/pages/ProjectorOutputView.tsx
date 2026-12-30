@@ -129,17 +129,23 @@ export function ProjectorOutputContent({
 
   useEffect(() => {
     const { doc, win } = getHostEnv();
-    doc.documentElement.style.width = '100%';
-    doc.documentElement.style.height = '100%';
+    doc.documentElement.style.width = '100vw';
+    doc.documentElement.style.height = '100vh';
+    doc.documentElement.style.minWidth = '100%';
+    doc.documentElement.style.minHeight = '100%';
     doc.documentElement.style.margin = '0';
     doc.documentElement.style.padding = '0';
+    doc.documentElement.style.border = '0';
     doc.documentElement.style.overflow = 'hidden';
     doc.documentElement.style.backgroundColor = '#000000';
     if (doc.body) {
-      doc.body.style.width = '100%';
-      doc.body.style.height = '100%';
+      doc.body.style.width = '100vw';
+      doc.body.style.height = '100vh';
+      doc.body.style.minWidth = '100%';
+      doc.body.style.minHeight = '100%';
       doc.body.style.margin = '0';
       doc.body.style.padding = '0';
+      doc.body.style.border = '0';
       doc.body.style.overflow = 'hidden';
       doc.body.style.backgroundColor = '#000000';
     }
@@ -147,10 +153,13 @@ export function ProjectorOutputContent({
     if (outputRoot) {
       outputRoot.style.position = 'fixed';
       outputRoot.style.inset = '0';
-      outputRoot.style.width = '100%';
-      outputRoot.style.height = '100%';
+      outputRoot.style.width = '100vw';
+      outputRoot.style.height = '100vh';
+      outputRoot.style.minWidth = '100%';
+      outputRoot.style.minHeight = '100%';
       outputRoot.style.margin = '0';
       outputRoot.style.padding = '0';
+      outputRoot.style.border = '0';
       outputRoot.style.overflow = 'hidden';
       outputRoot.style.backgroundColor = '#000000';
     }
@@ -525,7 +534,7 @@ export function ProjectorOutputContent({
       data-viewport-height={viewportSize.height}
       onMouseMove={handleMouseMove}
       onDoubleClick={() => void handleToggleFullscreen()}
-      className={`fixed inset-0 w-full h-full bg-black overflow-hidden select-none ${
+      className={`fixed inset-0 w-screen h-screen min-w-full min-h-full bg-black overflow-hidden select-none ${
         cursorHidden ? 'cursor-none' : 'cursor-default'
       }`}
     >
