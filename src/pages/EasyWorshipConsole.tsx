@@ -15,6 +15,7 @@ import {
   ChevronRight,
   Columns2,
   Copy,
+  Crown,
   Download,
   Edit3,
   ExternalLink,
@@ -110,6 +111,8 @@ import {
   type MediaEditorTarget,
 } from '@/src/components/MediaItemEditorModal';
 import { ThemeEditorModal } from '@/src/components/ThemeEditorModal';
+import { VipThemeCanvaEditorModal } from '@/src/components/VipThemeCanvaEditorModal';
+import { getVipPreviewSlide, isVipFourTheme } from '@/src/utils/vipFourThemes';
 import { AiThemeStudioModal } from '@/src/components/AiThemeStudioModal';
 import { LogoConfigModal } from '@/src/components/LogoConfigModal';
 import { LyricsToolsModal } from '@/src/components/LyricsToolsModal';
@@ -466,7 +469,7 @@ const ThemeGalleryCard = React.memo(function ThemeGalleryCard({
       >
         <div className="w-full h-full pointer-events-none">
           <SlideCanvas
-            slide={THEME_PREVIEW_SLIDE}
+            slide={getVipPreviewSlide(t.typography?.textEffect) || THEME_PREVIEW_SLIDE}
             fallbackBackgroundType={t.backgroundType}
             fallbackBackgroundUrl={t.backgroundUrl}
             fallbackMotionPreset={t.motionPreset}
@@ -490,6 +493,11 @@ const ThemeGalleryCard = React.memo(function ThemeGalleryCard({
           {!isDefault && isPreviewActive && (
             <span className="inline-flex items-center gap-1 rounded-md bg-sky-600 px-2 py-0.5 text-[9px] font-bold text-white">
               PREVIEW AKTIF
+            </span>
+          )}
+          {isVipFourTheme(t) && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-gradient-to-r from-amber-500 to-yellow-400 px-1.5 py-0.5 text-[9px] font-extrabold text-slate-950 uppercase tracking-wide shadow">
+              <Crown className="h-2.5 w-2.5" /> VIP
             </span>
           )}
           {!t.isBuiltIn && (
@@ -1011,9 +1019,10 @@ export function EasyWorshipConsole() {
   const [activeTab, setActiveTab] = useState<ResourceTab>('songs');
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'console' | ResourceTab>('console');
   const [mediaSubTab, setMediaSubTab] = useState<'themes' | 'files'>('themes');
-  const [themeFilter, setThemeFilter] = useState<'all' | 'motion' | 'image' | 'video' | 'custom'>('all');
+  const [themeFilter, setThemeFilter] = useState<'all' | 'vip' | 'motion' | 'image' | 'video' | 'custom'>('all');
   const [themeSearchQuery, setThemeSearchQuery] = useState('');
   const [themeEditorOpen, setThemeEditorOpen] = useState(false);
+  const [vipEditorOpen, setVipEditorOpen] = useState(false);
   const [aiThemeStudioOpen, setAiThemeStudioOpen] = useState(false);
   const [editingTheme, setEditingTheme] = useState<WorshipTheme | null>(null);
   const themeImportInputRef = useRef<HTMLInputElement | null>(null);
@@ -2536,7 +2545,11 @@ export function EasyWorshipConsole() {
 
   const handleThemeCardEdit = useCallback((t: WorshipTheme) => {
     setEditingTheme(t);
-    setThemeEditorOpen(true);
+    if (isVipFourTheme(t)) {
+      setVipEditorOpen(true);
+    } else {
+      setThemeEditorOpen(true);
+    }
   }, []);
 
   const handleThemeCardDuplicate = useCallback((t: WorshipTheme) => {
@@ -9513,6 +9526,7 @@ export function EasyWorshipConsole() {
                     {(
                       [
                         ['all', `Semua (${themes.length})`],
+                        ['vip', `VIP (${themes.filter((t) => isVipFourTheme(t)).length})`],
                         ['motion', 'Motion Lyric'],
                         ['image', 'Gambar'],
                         ['video', 'Video'],
@@ -9571,6 +9585,7 @@ export function EasyWorshipConsole() {
                     const q = themeSearchQuery.trim().toLowerCase();
                     const visibleThemes = sortWorshipThemesForGallery(
                       themes.filter((t) => {
+                        if (themeFilter === 'vip' && !isVipFourTheme(t)) return false;
                         if (themeFilter === 'motion' && t.backgroundType !== 'motion') return false;
                         if (themeFilter === 'image' && t.backgroundType !== 'image') return false;
                         if (themeFilter === 'video' && t.backgroundType !== 'video') return false;
@@ -10735,7 +10750,7 @@ export function EasyWorshipConsole() {
 
       {/* Theme & Motion Lyric Builder Modal */}
       <ThemeEditorModal
-        key={editingTheme?.id || (themeEditorOpen ? 'new-theme' : 'closed-theme')}
+        key={`std-${editingTheme?.id || (themeEditorOpen ? 'new-theme' : 'closed-theme')}`}
         open={themeEditorOpen}
         initialTheme={editingTheme}
         mediaItems={mediaItems}
@@ -10747,6 +10762,26 @@ export function EasyWorshipConsole() {
         onDelete={async (themeId) => {
           await deleteTheme(themeId);
           setThemeEditorOpen(false);
+        }}
+        onResetBuiltIn={async (themeId) => {
+          await resetBuiltInTheme(themeId);
+        }}
+      />
+
+      {/* Dedicated Canva-Style Editor for the 4 Signature VIP Themes */}
+      <VipThemeCanvaEditorModal
+        key={`vip-${editingTheme?.id || (vipEditorOpen ? 'open' : 'closed')}`}
+        open={vipEditorOpen}
+        theme={editingTheme}
+        mediaItems={mediaItems}
+        onClose={() => setVipEditorOpen(false)}
+        onSave={async (theme, applyDefault) => {
+          await saveTheme(theme, applyDefault);
+          notify(
+            applyDefault
+              ? `Tema VIP "${theme.name}" disimpan & dijadikan default semua lagu.`
+              : `Tema VIP "${theme.name}" berhasil diperbarui.`
+          );
         }}
         onResetBuiltIn={async (themeId) => {
           await resetBuiltInTheme(themeId);

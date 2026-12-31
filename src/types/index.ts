@@ -243,7 +243,11 @@ export type TextEffectStyle =
   | 'kinetic_corner_brackets'
   | 'stacked_echo_ghost'
   | 'cathedral_crest_divider'
-  | 'royal_gold_silver';
+  | 'royal_gold_silver'
+  | 'vip_ribbon_brush'
+  | 'vip_swiss_slanted'
+  | 'vip_cathedral_didone'
+  | 'vip_concert_3d_block';
 
 export interface TypographyConfig {
   fontFamily: string;
@@ -321,6 +325,12 @@ export interface TypographyConfig {
   maxLines?: number;
   offsetX?: number; // -20 to 20 (%)
   offsetY?: number; // -20 to 20 (%)
+  /** Dedicated Canva-style controls for the 4 VIP Signature Lyric Themes */
+  vipLine1Scale?: number;
+  vipLine2Scale?: number;
+  vipSecondaryColor?: string;
+  vipBandColor?: string;
+  vipOffsetY?: number;
   performanceMode?: 'auto' | 'high' | 'low';
   designResolutionOverride?: string;
 }
@@ -382,6 +392,7 @@ export interface WorshipTheme {
   name: string;
   description: string;
   isBuiltIn?: boolean;
+  isVip?: boolean;
   backgroundType: 'motion' | 'image' | 'video' | 'color';
   motionPreset?: MotionBackdropPreset;
   motionConfig?: Partial<MotionEngineConfig>;

@@ -40,6 +40,8 @@ import {
   looksLikeRosterSlide,
   parseRosterContent,
 } from '@/src/utils/scheduleSlides';
+import { VipFourThemeStage } from '@/src/components/VipFourThemeStage';
+import { isVipFourEffect } from '@/src/utils/vipFourThemes';
 import {
   applyAudioSinkSafe,
   getSavedAudioSinkId,
@@ -2218,6 +2220,11 @@ export const SlideCanvas = React.memo(function SlideCanvas({
     measuredBox?.height || 0,
     designDims.width,
     designDims.height,
+    typography.vipLine1Scale ?? 1,
+    typography.vipLine2Scale ?? 1,
+    typography.vipSecondaryColor || '',
+    typography.vipBandColor || '',
+    typography.vipOffsetY ?? 0,
     fontRevision,
   ].join('|');
 
@@ -2233,6 +2240,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
       isClearScreen ||
       isLogoScreen ||
       isEmergencyScreen ||
+      isVipFourEffect(typography.textEffect) ||
       !slide
     ) {
       return;
@@ -3088,6 +3096,20 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                 </div>
               );
             })()
+          ) : isVipFourEffect(typography.textEffect) ? (
+            <div
+              data-text-frame="true"
+              className={`w-full h-full flex items-center justify-center ${transitionClass}`}
+              style={{ animationDuration: `${animDurationMs}ms` }}
+            >
+              <VipFourThemeStage
+                effect={typography.textEffect}
+                slide={slide}
+                typography={typography}
+                scale={effectiveScale}
+                designWidth={designDims.width}
+              />
+            </div>
           ) : (() => {
             const effect = typography.textEffect || 'none';
             const accentHex = typography.accentColor || '#F43F5E';

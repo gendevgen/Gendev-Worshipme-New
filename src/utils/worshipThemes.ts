@@ -12,8 +12,11 @@ import type {
 import { DEFAULT_TYPOGRAPHY } from '@/src/utils/dynamicLyrics';
 import { MOTION_ENGINE_PRESETS, getMotionPresetDefaults } from '@/src/components/MotionCanvasRenderer';
 import { TEXT_ANIMATION_2_OPTIONS } from '@/src/utils/typographyLibrary';
+import { VIP_FOUR_BUILT_IN_THEMES, VIP_FOUR_TEXT_EFFECT_OPTIONS } from '@/src/utils/vipFourThemes';
 
 export const WORSHIP_FONT_OPTIONS = [
+  'Kaushan Script',
+  'Bodoni Moda',
   'Plus Jakarta Sans',
   'Montserrat',
   'Poppins',
@@ -82,6 +85,7 @@ export const TEXT_EFFECT_OPTIONS: Array<{
   { id: 'royal_gold_silver', label: 'Emas & Perak Natal (3D Metallic)', desc: 'Huruf emas metalik 3D tegas berpadu baris perak kristal bergaya poster Natal' },
   { id: 'split_highlight', label: 'Sorot Kata Aksen', desc: 'Menyorot kata kunci atau frasa akhir dengan warna aksen kontras bersih' },
   { id: 'neon_blue_outline', label: 'Tema 2 — Biru Outline Tegas', desc: 'Isi biru tua dengan garis tepi putih kontras bersih tanpa efek blur' },
+  ...VIP_FOUR_TEXT_EFFECT_OPTIONS,
 ];
 
 const RAW_TEXT_ANIMATION_OPTIONS: Array<{
@@ -677,6 +681,7 @@ export function getBibleThemeById(
 }
 
 export const BUILT_IN_WORSHIP_THEMES: WorshipTheme[] = [
+  ...VIP_FOUR_BUILT_IN_THEMES,
   {
     id: 'theme-natal-betlehem-emas',
     name: 'Natal 1 — Bintang Betlehem Emas',
