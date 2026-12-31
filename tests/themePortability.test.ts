@@ -203,48 +203,4 @@ describe('Theme Portability & New Lyric Animations', () => {
       expect(theme.typography.textGlowIntensity).toBe(0);
     }
   });
-
-  it('round-trips VIP 1-baris themes with vipCustom settings and locks single_line displayMode', () => {
-    const source: WorshipTheme = {
-      id: 'theme-sig-custom-roundtrip',
-      name: 'VIP Mahkota Custom',
-      description: 'Tema VIP 1 Baris kustom',
-      backgroundType: 'image',
-      backgroundUrl: 'https://example.com/backdrop.jpg',
-      typography: {
-        ...DEFAULT_TYPOGRAPHY,
-        fontFamily: 'Cinzel',
-        fontWeight: 800,
-        displayMode: 'double_line',
-        textEffect: 'worship_crown_banner',
-        textColor: '#FFFFFF',
-        accentColor: '#FACC15',
-        vipCustom: {
-          heroFontFamily: 'Cinzel',
-          subFontFamily: 'Montserrat',
-          heroScale: 1.18,
-          subScale: 0.95,
-          crownPosition: 'left',
-          ornamentScale: 1.2,
-          phraseSplitMode: 'two_word_hero',
-        },
-      },
-      createdAt: '2026-12-08T10:00:00.000Z',
-      updatedAt: '2026-12-08T10:00:00.000Z',
-    };
-
-    const json = exportThemeToJson(source);
-    const imported = parseImportedThemesJson(json);
-
-    expect(imported).toHaveLength(1);
-    const [restored] = imported;
-    expect(restored.typography.textEffect).toBe('worship_crown_banner');
-    expect(restored.typography.displayMode).toBe('single_line');
-    expect(restored.typography.textGlow).toBe(false);
-    expect(restored.typography.textGlowIntensity).toBe(0);
-    expect(restored.typography.vipCustom?.heroFontFamily).toBe('Cinzel');
-    expect(restored.typography.vipCustom?.crownPosition).toBe('left');
-    expect(restored.typography.vipCustom?.heroScale).toBe(1.18);
-    expect(restored.typography.vipCustom?.phraseSplitMode).toBe('two_word_hero');
-  });
 });

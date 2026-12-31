@@ -593,7 +593,7 @@ export function resolveFontStack(fontFamily?: string): string {
   if (/righteous|syne|bricolage|space grotesk|permanent marker/.test(low)) {
     return `"${f}", "Trebuchet MS", "Segoe UI", sans-serif`;
   }
-  if (/dancing script|kaushan script|great vibes/.test(low)) {
+  if (/dancing script/.test(low)) {
     return `"${f}", "Brush Script MT", "Georgia", cursive`;
   }
   return `"${f}", "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif`;

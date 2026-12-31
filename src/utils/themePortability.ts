@@ -14,12 +14,9 @@ import type {
   TextExitAnimation,
   TypographyConfig,
   TypographyStyleId,
-  VipPhraseSplitMode,
-  VipThemeCustomConfig,
   WorshipTheme,
 } from '@/src/types';
 import { DEFAULT_TYPOGRAPHY } from '@/src/utils/dynamicLyrics';
-import { enforceVipTypography } from '@/src/utils/vipPosterEngine';
 import {
   MOTION_BACKDROP_PRESETS,
   MOTION_LYRIC_LAYOUT_OPTIONS,
@@ -191,91 +188,6 @@ function sanitizeMotionConfig(raw: unknown): Partial<MotionEngineConfig> | undef
   return Object.keys(cfg).length > 0 ? cfg : undefined;
 }
 
-const VALID_VIP_SPLIT_MODES = new Set<VipPhraseSplitMode>([
-  'auto',
-  'one_word_hero',
-  'two_word_hero',
-  'balanced',
-]);
-
-function sanitizeVipCustom(raw: unknown): VipThemeCustomConfig | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
-  const obj = raw as Record<string, unknown>;
-  const out: VipThemeCustomConfig = {};
-  const clampNum = (v: unknown, min: number, max: number): number | undefined => {
-    const n = Number(v);
-    if (!Number.isFinite(n)) return undefined;
-    return Math.min(max, Math.max(min, Number(n.toFixed(3))));
-  };
-
-  if (typeof obj.heroFontFamily === 'string' && VALID_FONTS.has(obj.heroFontFamily.trim())) {
-    out.heroFontFamily = obj.heroFontFamily.trim();
-  }
-  if (typeof obj.subFontFamily === 'string' && VALID_FONTS.has(obj.subFontFamily.trim())) {
-    out.subFontFamily = obj.subFontFamily.trim();
-  }
-  if ([400, 500, 600, 700, 800, 900].includes(Number(obj.heroFontWeight))) {
-    out.heroFontWeight = Number(obj.heroFontWeight);
-  }
-  const heroScale = clampNum(obj.heroScale, 0.55, 1.6);
-  if (heroScale !== undefined) out.heroScale = heroScale;
-  const subScale = clampNum(obj.subScale, 0.55, 1.6);
-  if (subScale !== undefined) out.subScale = subScale;
-  const footerScale = clampNum(obj.footerScale, 0.55, 1.6);
-  if (footerScale !== undefined) out.footerScale = footerScale;
-  const subTrackingEm = clampNum(obj.subTrackingEm, 0, 0.7);
-  if (subTrackingEm !== undefined) out.subTrackingEm = subTrackingEm;
-  if (typeof obj.heroUppercase === 'boolean') out.heroUppercase = obj.heroUppercase;
-  const tiltDeg = clampNum(obj.tiltDeg, -18, 18);
-  if (tiltDeg !== undefined) out.tiltDeg = tiltDeg;
-  const skewDeg = clampNum(obj.skewDeg, -24, 24);
-  if (skewDeg !== undefined) out.skewDeg = skewDeg;
-  if (VALID_VIP_SPLIT_MODES.has(obj.phraseSplitMode as VipPhraseSplitMode)) {
-    out.phraseSplitMode = obj.phraseSplitMode as VipPhraseSplitMode;
-  }
-  const lineGapScale = clampNum(obj.lineGapScale, 0.4, 2);
-  if (lineGapScale !== undefined) out.lineGapScale = lineGapScale;
-  const strokeScale = clampNum(obj.strokeScale, 0.4, 2);
-  if (strokeScale !== undefined) out.strokeScale = strokeScale;
-  const ornamentScale = clampNum(obj.ornamentScale, 0.5, 1.8);
-  if (ornamentScale !== undefined) out.ornamentScale = ornamentScale;
-  const brushSpread = clampNum(obj.brushSpread, 0.6, 1.6);
-  if (brushSpread !== undefined) out.brushSpread = brushSpread;
-  const splitRatio = clampNum(obj.splitRatio, 0.15, 0.85);
-  if (splitRatio !== undefined) out.splitRatio = splitRatio;
-  const extrudeDepth = clampNum(obj.extrudeDepth, 2, 20);
-  if (extrudeDepth !== undefined) out.extrudeDepth = Math.round(extrudeDepth);
-  if (
-    obj.extrudeDirection === 'down' ||
-    obj.extrudeDirection === 'down_right' ||
-    obj.extrudeDirection === 'down_left'
-  ) {
-    out.extrudeDirection = obj.extrudeDirection;
-  }
-  if (obj.crownPosition === 'left' || obj.crownPosition === 'center' || obj.crownPosition === 'right') {
-    out.crownPosition = obj.crownPosition;
-  }
-  if (obj.dividerIcon === 'cross' || obj.dividerIcon === 'diamond' || obj.dividerIcon === 'none') {
-    out.dividerIcon = obj.dividerIcon;
-  }
-  const orbitRotateDeg = clampNum(obj.orbitRotateDeg, -30, 30);
-  if (orbitRotateDeg !== undefined) out.orbitRotateDeg = orbitRotateDeg;
-  if (typeof obj.secondaryColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(obj.secondaryColor.trim())) {
-    out.secondaryColor = obj.secondaryColor.trim();
-  }
-  const frameRadiusPx = clampNum(obj.frameRadiusPx, 0, 36);
-  if (frameRadiusPx !== undefined) out.frameRadiusPx = Math.round(frameRadiusPx);
-  const crossGlowPx = clampNum(obj.crossGlowPx, 0, 32);
-  if (crossGlowPx !== undefined) out.crossGlowPx = Math.round(crossGlowPx);
-  if (typeof obj.showPrimaryDecor === 'boolean') out.showPrimaryDecor = obj.showPrimaryDecor;
-  if (typeof obj.showSecondaryDecor === 'boolean') out.showSecondaryDecor = obj.showSecondaryDecor;
-  if (typeof obj.showCornerBracket === 'boolean') out.showCornerBracket = obj.showCornerBracket;
-  const leftBlockWidthPx = clampNum(obj.leftBlockWidthPx, 20, 260);
-  if (leftBlockWidthPx !== undefined) out.leftBlockWidthPx = Math.round(leftBlockWidthPx);
-
-  return Object.keys(out).length > 0 ? out : undefined;
-}
-
 function sanitizeTypographyForImport(raw: unknown): TypographyConfig {
   const src = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const maxFontSize = Math.min(300, Math.max(24, Math.round(Number(src.maxFontSize) || 84)));
@@ -359,7 +271,7 @@ function sanitizeTypographyForImport(raw: unknown): TypographyConfig {
       ? 'uppercase'
       : 'none';
 
-  return enforceVipTypography({
+  return {
     ...DEFAULT_TYPOGRAPHY,
     fontFamily,
     fontWeight: [400, 500, 600, 700, 800, 900].includes(Number(src.fontWeight)) ? Number(src.fontWeight) : 700,
@@ -423,8 +335,7 @@ function sanitizeTypographyForImport(raw: unknown): TypographyConfig {
     offsetY: Number.isFinite(offsetYRaw) ? Math.min(30, Math.max(-30, Math.round(offsetYRaw))) : 0,
     performanceMode:
       src.performanceMode === 'high' || src.performanceMode === 'low' ? src.performanceMode : 'auto',
-    vipCustom: sanitizeVipCustom(src.vipCustom),
-  });
+  };
 }
 
 function sanitizeThemeForExport(theme: WorshipTheme): WorshipTheme {

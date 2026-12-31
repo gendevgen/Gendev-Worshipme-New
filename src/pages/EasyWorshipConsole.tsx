@@ -157,13 +157,6 @@ import {
   parseImportedThemesJson,
 } from '@/src/utils/themePortability';
 import {
-  getResolvedVipCustom,
-  getVipSamplePhrase,
-  getVipStudioMeta,
-  isVipTextEffect,
-  isVipWorshipTheme,
-} from '@/src/utils/vipPosterEngine';
-import {
   downloadSongExportFile,
   exportSingleSongToJson,
   exportSingleSongToTxt,
@@ -412,16 +405,6 @@ const ThemeGalleryCard = React.memo(function ThemeGalleryCard({
   const [isHovered, setIsHovered] = useState(false);
   const [hoverNonce, setHoverNonce] = useState(0);
 
-  const isVip = isVipWorshipTheme(t);
-  const vipMeta = isVip ? getVipStudioMeta(t.typography.textEffect) : null;
-  const cardPreviewSlide = isVip
-    ? {
-        ...THEME_PREVIEW_SLIDE,
-        text: getVipSamplePhrase(t.typography.textEffect),
-        lines: [getVipSamplePhrase(t.typography.textEffect)],
-      }
-    : THEME_PREVIEW_SLIDE;
-
   const motionPresetMeta = MOTION_BACKDROP_PRESETS.find((p) => p.id === t.motionPreset);
   const animMeta = TEXT_ANIMATION_OPTIONS.find(
     (a) => a.id === (t.typography.textAnimation || 'motion_lyric')
@@ -483,7 +466,7 @@ const ThemeGalleryCard = React.memo(function ThemeGalleryCard({
       >
         <div className="w-full h-full pointer-events-none">
           <SlideCanvas
-            slide={cardPreviewSlide}
+            slide={THEME_PREVIEW_SLIDE}
             fallbackBackgroundType={t.backgroundType}
             fallbackBackgroundUrl={t.backgroundUrl}
             fallbackMotionPreset={t.motionPreset}
@@ -509,11 +492,6 @@ const ThemeGalleryCard = React.memo(function ThemeGalleryCard({
               PREVIEW AKTIF
             </span>
           )}
-          {isVip && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-amber-400 px-1.5 py-0.5 text-[9px] font-extrabold text-slate-950">
-              VIP · 1 BARIS
-            </span>
-          )}
           {!t.isBuiltIn && (
             <span className="inline-flex items-center gap-1 rounded-md bg-indigo-600/95 px-1.5 py-0.5 text-[9px] font-bold text-white">
               <Sparkles className="h-2.5 w-2.5" /> Kustom
@@ -522,7 +500,7 @@ const ThemeGalleryCard = React.memo(function ThemeGalleryCard({
         </div>
 
         <span className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded-md bg-black/80 border border-white/15 px-2 py-0.5 text-[9px] font-medium text-violet-100 pointer-events-none">
-          {vipMeta ? `${vipMeta.shortBadge} · ${motionBadgeText}` : `${motionBadgeText} · ${animMeta?.label || 'Motion Lyric'}`}
+          {motionBadgeText} · {animMeta?.label || 'Motion Lyric'}
         </span>
 
         <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-0.5 rounded-md bg-amber-500/85 px-1.5 py-0.5 text-[9px] font-semibold text-slate-950 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
@@ -592,19 +570,16 @@ const ThemeGalleryCard = React.memo(function ThemeGalleryCard({
             </span>
           </div>
           <p className="text-[10px] text-violet-200/70 truncate mt-0.5">
-            {vipMeta
-              ? `${vipMeta.shortBadge} · ${t.typography.vipCustom?.heroFontFamily || t.typography.fontFamily} · 1 Baris`
-              : `${
-                  t.typography.displayMode === 'single_line'
-                    ? '1 Baris'
-                    : t.typography.displayMode === 'double_line'
-                    ? '2 Baris'
-                    : t.typography.displayMode === 'two_words_progressive'
-                    ? '2 Kata Progresif'
-                    : t.typography.displayMode === 'progressive'
-                    ? 'Progresif'
-                    : 'Paragraf'
-                } · ${t.typography.fontFamily} · ${t.typography.manualFontSize || t.typography.maxFontSize}px`}
+            {t.typography.displayMode === 'single_line'
+              ? '1 Baris'
+              : t.typography.displayMode === 'double_line'
+              ? '2 Baris'
+              : t.typography.displayMode === 'two_words_progressive'
+              ? '2 Kata Progresif'
+              : t.typography.displayMode === 'progressive'
+              ? 'Progresif'
+              : 'Paragraf'}{' '}
+            · {t.typography.fontFamily} · {t.typography.manualFontSize || t.typography.maxFontSize}px
           </p>
         </div>
 
@@ -1036,7 +1011,7 @@ export function EasyWorshipConsole() {
   const [activeTab, setActiveTab] = useState<ResourceTab>('songs');
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'console' | ResourceTab>('console');
   const [mediaSubTab, setMediaSubTab] = useState<'themes' | 'files'>('themes');
-  const [themeFilter, setThemeFilter] = useState<'all' | 'vip' | 'motion' | 'image' | 'video' | 'custom'>('all');
+  const [themeFilter, setThemeFilter] = useState<'all' | 'motion' | 'image' | 'video' | 'custom'>('all');
   const [themeSearchQuery, setThemeSearchQuery] = useState('');
   const [themeEditorOpen, setThemeEditorOpen] = useState(false);
   const [aiThemeStudioOpen, setAiThemeStudioOpen] = useState(false);
@@ -3625,28 +3600,6 @@ export function EasyWorshipConsole() {
 
   // Temporary Preview & Live typography updater ONLY for the Gaya Teks bar (never alters default theme/settings/playlist)
   const updateTypography = (patch: Partial<TypographyConfig>) => {
-    const activeEffect = patch.textEffect ?? previewState.typography.textEffect;
-    if (isVipTextEffect(activeEffect)) {
-      const mergedVipCustom = patch.vipCustom
-        ? { ...(previewState.typography.vipCustom || {}), ...patch.vipCustom }
-        : {
-            ...(previewState.typography.vipCustom || {}),
-            ...(patch.fontFamily ? { heroFontFamily: patch.fontFamily } : {}),
-            ...(typeof patch.fontWeight === 'number' ? { heroFontWeight: patch.fontWeight } : {}),
-          };
-      updateTemporaryTypography(
-        {
-          ...patch,
-          vipCustom: mergedVipCustom,
-          displayMode: 'single_line',
-          textGlow: false,
-          textGlowIntensity: 0,
-          maxLines: 1,
-        },
-        { syncLive: syncFontToLive }
-      );
-      return;
-    }
     updateTemporaryTypography(patch, { syncLive: syncFontToLive });
   };
 
@@ -6914,188 +6867,6 @@ export function EasyWorshipConsole() {
             );
           }
 
-          if (isVipTextEffect(previewState.typography.textEffect)) {
-            const vipFx = previewState.typography.textEffect;
-            const vipMeta = getVipStudioMeta(vipFx);
-            const vc = getResolvedVipCustom(vipFx, previewState.typography);
-            const activeVipTheme =
-              themes.find((th) => th.id === previewState.item?.themeId) ||
-              themes.find((th) => th.typography.textEffect === vipFx) ||
-              themes.find((th) => th.id === settings.defaultThemeId);
-            const stepVipScale = (delta: number) => {
-              const nextHeroScale = Number(Math.min(1.45, Math.max(0.65, vc.heroScale + delta)).toFixed(2));
-              updateTypography({
-                vipCustom: {
-                  ...vc,
-                  heroScale: nextHeroScale,
-                },
-              });
-            };
-            return (
-              <div className="px-3 py-2 bg-[#0E0922]/85 flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="inline-flex items-center gap-1 rounded-md bg-amber-400/20 border border-amber-400/45 px-2 py-1 text-[11px] font-bold text-amber-200 whitespace-nowrap">
-                  <Lock className="h-3 w-3" /> VIP · 1 Baris
-                </span>
-
-                <select
-                  value={vc.heroFontFamily}
-                  onChange={(e) =>
-                    updateTypography({
-                      fontFamily: e.target.value,
-                      vipCustom: { ...vc, heroFontFamily: e.target.value },
-                    })
-                  }
-                  aria-label="Pilih Font Utama VIP"
-                  className="h-7 rounded-lg border border-amber-400/30 bg-[#161034] text-violet-50 px-2 text-xs font-medium max-w-[155px] shrink-0"
-                >
-                  {WORSHIP_FONTS.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="inline-flex items-center rounded-lg border border-amber-400/30 bg-[#161034] overflow-hidden shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => stepVipScale(-0.08)}
-                    className="h-7 px-2 text-violet-100 hover:bg-amber-500/20 font-bold"
-                    title="Perkecil Skala VIP"
-                  >
-                    A-
-                  </button>
-                  <span className="px-1.5 text-[11px] font-mono tabular-nums text-amber-200 min-w-[44px] text-center">
-                    {Math.round(vc.heroScale * 100)}%
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => stepVipScale(0.08)}
-                    className="h-7 px-2 text-violet-100 hover:bg-amber-500/20 font-bold"
-                    title="Perbesar Skala VIP"
-                  >
-                    A+
-                  </button>
-                </div>
-
-                <div className="inline-flex items-center gap-1 px-1.5 h-7 rounded-lg border border-violet-400/25 bg-[#161034] shrink-0">
-                  {TEXT_COLOR_SWATCHES.map((sw) => (
-                    <button
-                      key={sw.hex}
-                      type="button"
-                      onClick={() => updateTypography({ textColor: sw.hex })}
-                      title={`Warna Utama: ${sw.label}`}
-                      className={`h-4 w-4 rounded-sm border transition-transform ${
-                        previewState.typography.textColor.toUpperCase() === sw.hex
-                          ? 'border-amber-400 scale-110 ring-1 ring-amber-400'
-                          : 'border-violet-300/40'
-                      }`}
-                      style={{ backgroundColor: sw.hex }}
-                    />
-                  ))}
-                  <input
-                    type="color"
-                    value={previewState.typography.textColor}
-                    onChange={(e) => updateTypography({ textColor: e.target.value })}
-                    aria-label="Warna Utama VIP"
-                    title="Warna Teks Utama VIP"
-                    className="h-4 w-5 cursor-pointer bg-transparent border-0 p-0"
-                  />
-                  <span className="text-[10px] text-violet-300/75 pl-0.5">Aksen</span>
-                  <input
-                    type="color"
-                    value={previewState.typography.accentColor || '#FACC15'}
-                    onChange={(e) => updateTypography({ accentColor: e.target.value })}
-                    aria-label="Warna Aksen VIP"
-                    title="Warna Aksen Ornamen VIP"
-                    className="h-4 w-5 cursor-pointer bg-transparent border-0 p-0"
-                  />
-                </div>
-
-                <label className="inline-flex items-center gap-1.5 h-7 px-2 rounded-lg border border-violet-400/25 bg-[#161034] text-[10.5px] text-violet-200 shrink-0">
-                  <span>Gelap</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={0.85}
-                    step={0.05}
-                    value={previewState.typography.backgroundOverlayOpacity ?? 0.14}
-                    onChange={(e) => updateTypography({ backgroundOverlayOpacity: Number(e.target.value) })}
-                    className="w-16 accent-amber-400"
-                    aria-label="Gelap Latar VIP"
-                  />
-                </label>
-
-                {activeVipTheme && (
-                  <button
-                    type="button"
-                    onClick={() => handleThemeCardEdit(activeVipTheme)}
-                    className="h-7 px-2.5 rounded-lg border border-amber-400/50 bg-amber-500/20 hover:bg-amber-500/35 text-amber-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
-                    title={`Buka editor khusus ${vipMeta.studioTitle}`}
-                  >
-                    <Sliders className="h-3 w-3" /> Editor: {vipMeta.shortBadge}
-                  </button>
-                )}
-
-                {hasTemporaryTypographyOverride && (
-                  <button
-                    type="button"
-                    onClick={() => resetTemporaryTypography({ syncLive: syncFontToLive })}
-                    className="h-7 px-2 rounded-lg border border-amber-400/35 bg-amber-500/15 hover:bg-amber-500/25 text-amber-100 text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
-                  >
-                    <RotateCcw className="h-3 w-3" /> Reset VIP
-                  </button>
-                )}
-
-                {safeLiveGuardActive ? (
-                  <div className="ml-auto inline-flex items-center gap-2 shrink-0 pl-2">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/35 text-[10.5px] font-medium text-emerald-200 whitespace-nowrap">
-                      Sementara · Mode Aman
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="live"
-                      className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0"
-                      onClick={() => void pushPreviewStyleToLive()}
-                    >
-                      Kirim Gaya ke Live
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="ml-auto inline-flex items-center gap-2 shrink-0 pl-2">
-                    <label className="inline-flex items-center gap-1.5 text-[11px] text-violet-100 cursor-pointer whitespace-nowrap select-none shrink-0">
-                      <input
-                        type="checkbox"
-                        checked={syncFontToLive}
-                        onChange={(e) => setSyncFontToLive(e.target.checked)}
-                        className="rounded border-violet-400 accent-amber-500"
-                      />
-                      Sync Live
-                    </label>
-                    {!syncFontToLive && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0"
-                        onClick={() => {
-                          if (liveState.isLiveLocked) {
-                            notify('Live Output sedang terkunci (Locked). Buka kunci dengan tombol Locked atau tekan L.');
-                            return;
-                          }
-                          void updateLive({
-                            typography: previewState.typography,
-                          });
-                          notify('Gaya VIP diterapkan ke Live Proyektor.');
-                        }}
-                      >
-                        Terapkan Live
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          }
-
           return (
           <div className="px-3 py-2 bg-[#0E0922]/85 flex flex-wrap items-center gap-1.5 text-xs">
             <span className="text-[11px] font-semibold text-violet-200 whitespace-nowrap pr-1">
@@ -9742,7 +9513,6 @@ export function EasyWorshipConsole() {
                     {(
                       [
                         ['all', `Semua (${themes.length})`],
-                        ['vip', 'Tema VIP (16)'],
                         ['motion', 'Motion Lyric'],
                         ['image', 'Gambar'],
                         ['video', 'Video'],
@@ -9801,7 +9571,6 @@ export function EasyWorshipConsole() {
                     const q = themeSearchQuery.trim().toLowerCase();
                     const visibleThemes = sortWorshipThemesForGallery(
                       themes.filter((t) => {
-                        if (themeFilter === 'vip' && !isVipWorshipTheme(t)) return false;
                         if (themeFilter === 'motion' && t.backgroundType !== 'motion') return false;
                         if (themeFilter === 'image' && t.backgroundType !== 'image') return false;
                         if (themeFilter === 'video' && t.backgroundType !== 'video') return false;

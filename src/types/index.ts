@@ -243,56 +243,7 @@ export type TextEffectStyle =
   | 'kinetic_corner_brackets'
   | 'stacked_echo_ghost'
   | 'cathedral_crest_divider'
-  | 'royal_gold_silver'
-  | 'ribbon_brush_banner'
-  | 'swiss_diagonal_slanted'
-  | 'cathedral_didone_crest'
-  | 'concert_3d_extrude'
-  | 'minimalis_elegan_horizon'
-  | 'geometric_slash_slanted'
-  | 'script_frame_gold'
-  | 'bold_impact_split_band'
-  | 'classic_serif_cross'
-  | 'orbit_swoosh_clean'
-  | 'worship_crown_banner'
-  | 'circle_crest_modern'
-  | 'elegant_script_diamond'
-  | 'grunge_brush_double'
-  | 'futuristic_clean_horizon'
-  | 'nature_dual_script';
-
-export type VipPhraseSplitMode = 'auto' | 'one_word_hero' | 'two_word_hero' | 'balanced';
-
-export interface VipThemeCustomConfig {
-  heroFontFamily?: string;
-  subFontFamily?: string;
-  heroFontWeight?: number;
-  heroScale?: number;
-  subScale?: number;
-  footerScale?: number;
-  subTrackingEm?: number;
-  heroUppercase?: boolean;
-  tiltDeg?: number;
-  skewDeg?: number;
-  phraseSplitMode?: VipPhraseSplitMode;
-  lineGapScale?: number;
-  strokeScale?: number;
-  ornamentScale?: number;
-  brushSpread?: number;
-  splitRatio?: number;
-  extrudeDepth?: number;
-  extrudeDirection?: 'down' | 'down_right' | 'down_left';
-  crownPosition?: 'left' | 'center' | 'right';
-  dividerIcon?: 'cross' | 'diamond' | 'none';
-  orbitRotateDeg?: number;
-  secondaryColor?: string;
-  frameRadiusPx?: number;
-  crossGlowPx?: number;
-  showPrimaryDecor?: boolean;
-  showSecondaryDecor?: boolean;
-  showCornerBracket?: boolean;
-  leftBlockWidthPx?: number;
-}
+  | 'royal_gold_silver';
 
 export interface TypographyConfig {
   fontFamily: string;
@@ -363,7 +314,6 @@ export interface TypographyConfig {
   offsetY?: number; // -20 to 20 (%)
   performanceMode?: 'auto' | 'high' | 'low';
   designResolutionOverride?: string;
-  vipCustom?: VipThemeCustomConfig;
 }
 
 export interface BibleTypographyConfig {
