@@ -247,7 +247,19 @@ export type TextEffectStyle =
   | 'vip_ribbon_brush'
   | 'vip_swiss_slanted'
   | 'vip_cathedral_didone'
-  | 'vip_concert_3d_block';
+  | 'vip_concert_3d_block'
+  | 'vip_modern_minimalist'
+  | 'vip_geometric_worship'
+  | 'vip_script_frame'
+  | 'vip_bold_impact'
+  | 'vip_classic_modern_serif'
+  | 'vip_neon_clean_modern'
+  | 'vip_worship_banner'
+  | 'vip_circle_glow'
+  | 'vip_elegant_flow'
+  | 'vip_grunge_modern'
+  | 'vip_futuristic_worship'
+  | 'vip_nature_worship';
 
 export interface TypographyConfig {
   fontFamily: string;
