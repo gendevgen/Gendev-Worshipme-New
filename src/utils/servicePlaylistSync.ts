@@ -227,9 +227,7 @@ export function serviceOrderItemToPlaylistItem(
         nextRawLyrics,
         restoredId,
         {
-          subtitle:
-            restored.slides?.find((s) => s.slideSubtitle?.trim())?.slideSubtitle ||
-            restored.subtitle,
+          subtitle: restored.slides?.find((s) => s.slideSubtitle?.trim())?.slideSubtitle,
         }
       ).map((sl) => ({
         ...sl,

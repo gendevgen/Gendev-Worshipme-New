@@ -5,6 +5,8 @@ import {
   isIndependentScheduleType,
   loadDefaultScheduleTypography,
   resetDefaultScheduleTypography,
+  resolveInitialScheduleSlideSubtitle,
+  resolveSavedScheduleItemSubtitle,
   saveDefaultScheduleTypography,
 } from '@/src/utils/scheduleSlides';
 import { normalizeStableTypography } from '@/src/stores/useWorshipStore';
@@ -215,5 +217,43 @@ describe('buildCustomScheduleSlides & schedule sizing', () => {
     const sameSched = buildPushPreviewStylePatch(previewSchedule, liveSchedule, settings);
     expect(sameSched.typography?.fontFamily).toBe('Cinzel');
     expect(sameSched.typography?.maxFontSize).toBe(140);
+  });
+
+  it('keeps cleared slideSubtitle permanently empty across save and re-edit even when item.subtitle held a service name', () => {
+    const slidesWithoutSubtitle = buildCustomScheduleSlides(
+      'roster',
+      'IBADAH RABU 30-12-2026',
+      'IBADAH RABU 30-12-2026\nPDT: D.SIMAMORA\nWL: J.SIAHAAN',
+      'roster-cleared',
+      { subtitle: '' }
+    );
+    expect(slidesWithoutSubtitle[0].slideSubtitle).toBeUndefined();
+
+    // Even if item.subtitle still carries "IBADAH MINGGU" from Worship Planner, editor must open with empty Sub Judul
+    expect(
+      resolveInitialScheduleSlideSubtitle({
+        subtitle: 'IBADAH MINGGU',
+        slides: slidesWithoutSubtitle,
+      })
+    ).toBe('');
+
+    // Saving an emptied Sub Judul resets PlaylistItem.subtitle to the kind badge instead of keeping old subtitle
+    expect(resolveSavedScheduleItemSubtitle('   ', 'roster')).toBe('Jadwal Pelayanan');
+    expect(resolveSavedScheduleItemSubtitle('Ibadah Sesi 2', 'roster')).toBe('Ibadah Sesi 2');
+
+    // Opening an item that genuinely has a non-empty slideSubtitle preserves it
+    const slidesWithSubtitle = buildCustomScheduleSlides(
+      'roster',
+      'IBADAH RABU 30-12-2026',
+      'IBADAH RABU 30-12-2026\nPDT: D.SIMAMORA',
+      'roster-sub',
+      { subtitle: 'Pukul 19.00 WIB' }
+    );
+    expect(
+      resolveInitialScheduleSlideSubtitle({
+        subtitle: 'Pukul 19.00 WIB',
+        slides: slidesWithSubtitle,
+      })
+    ).toBe('Pukul 19.00 WIB');
   });
 });

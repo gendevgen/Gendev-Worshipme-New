@@ -47,6 +47,8 @@ import {
   getDefaultBackgroundForScheduleKind,
   loadDefaultScheduleTypography,
   parseRosterContent,
+  resolveInitialScheduleSlideSubtitle,
+  resolveSavedScheduleItemSubtitle,
   saveDefaultScheduleTypography,
   type CustomScheduleKind,
   type RosterRow,
@@ -76,16 +78,6 @@ const SCHEDULE_COLOR_SWATCHES = [
 ];
 
 const DARK_BG_SWATCHES = ['#090D1F', '#0F0720', '#1E1B4B', '#06202B', '#1F0A18', '#09090B'];
-
-const GENERIC_SCHEDULE_BADGES = new Set([
-  'Jadwal Pelayanan',
-  'Doa-Doa',
-  'Pengumuman',
-  'Khotbah',
-  'Countdown',
-  'Media',
-  'Lagu',
-]);
 
 const DEFAULT_SUBTITLE_BY_KIND: Record<CustomScheduleKind, string> = {
   roster: 'Pelayan Ibadah',
@@ -186,12 +178,6 @@ export function ScheduleItemEditorModal({
           ? 'countdown'
           : 'announcement';
 
-      const existingSlideSub = editingItem.slides?.find((s) => s.slideSubtitle?.trim())?.slideSubtitle?.trim();
-      const itemSub =
-        editingItem.subtitle && !GENERIC_SCHEDULE_BADGES.has(editingItem.subtitle.trim())
-          ? editingItem.subtitle.trim()
-          : '';
-
       const cleanedRaw =
         existingRaw.trim().toLowerCase() === editingItem.title.trim().toLowerCase()
           ? ''
@@ -199,7 +185,7 @@ export function ScheduleItemEditorModal({
 
       setKind(resolvedKind);
       setTitle(editingItem.title);
-      setSlideSubtitle(existingSlideSub || itemSub || '');
+      setSlideSubtitle(resolveInitialScheduleSlideSubtitle(editingItem));
       setRawContent(cleanedRaw);
       const itemBgType = editingItem.backgroundType || 'image';
       setBackgroundType(itemBgType);
@@ -433,23 +419,7 @@ export function ScheduleItemEditorModal({
 
     const itemId = editingItem?.id || `pl-${kind}-${Date.now()}`;
     const slides = buildPreviewAndSaveSlides(itemId, safeTitle, effectiveRaw);
-
-    const defaultBadge =
-      kind === 'roster'
-        ? 'Jadwal Pelayanan'
-        : kind === 'prayer'
-        ? 'Doa-Doa'
-        : kind === 'sermon'
-        ? 'Khotbah'
-        : kind === 'countdown'
-        ? 'Countdown'
-        : 'Pengumuman';
-
-    const resolvedSubtitle =
-      slideSubtitle.trim() ||
-      (editingItem?.subtitle && !GENERIC_SCHEDULE_BADGES.has(editingItem.subtitle.trim())
-        ? editingItem.subtitle
-        : defaultBadge);
+    const resolvedSubtitle = resolveSavedScheduleItemSubtitle(slideSubtitle, kind);
 
     const cleanDraftTyp: TypographyConfig = {
       ...draftTypography,
@@ -600,9 +570,21 @@ export function ScheduleItemEditorModal({
               </div>
 
               <div className="sm:col-span-5 space-y-1">
-                <label className="text-[11px] font-medium text-violet-200/80">
-                  Sub Judul <span className="text-violet-300/55">(Opsional)</span>
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-medium text-violet-200/80">
+                    Sub Judul <span className="text-violet-300/55">(Opsional)</span>
+                  </label>
+                  {slideSubtitle.trim().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSlideSubtitle('')}
+                      className="text-[10px] font-medium text-rose-300/90 hover:text-rose-200 hover:underline transition-colors"
+                      title="Kosongkan sub judul slide"
+                    >
+                      Kosongkan
+                    </button>
+                  )}
+                </div>
                 <Input
                   value={slideSubtitle}
                   onChange={(e) => setSlideSubtitle(e.target.value)}

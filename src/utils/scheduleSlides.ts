@@ -462,3 +462,49 @@ export function getScheduleKindBadge(type: PlaylistItem['type']): string {
       return 'Pengumuman';
   }
 }
+
+const GENERIC_SCHEDULE_LIST_BADGES = new Set([
+  'Jadwal Pelayanan',
+  'Doa-Doa',
+  'Pengumuman',
+  'Khotbah',
+  'Countdown',
+  'Media',
+  'Lagu',
+  'Alkitab',
+]);
+
+/**
+ * Resolves the editable slide subtitle when opening an existing schedule PlaylistItem.
+ * Strictly reads `slide.slideSubtitle` from built slides so clearing Sub Judul NEVER
+ * resurrects old service names or playlist row subtitles (e.g. "IBADAH MINGGU").
+ */
+export function resolveInitialScheduleSlideSubtitle(
+  editingItem?: Pick<PlaylistItem, 'subtitle' | 'slides'> | null
+): string {
+  if (!editingItem) return '';
+  const existingSlideSub = editingItem.slides
+    ?.find((s) => typeof s.slideSubtitle === 'string' && s.slideSubtitle.trim().length > 0)
+    ?.slideSubtitle?.trim();
+  if (existingSlideSub) return existingSlideSub;
+
+  // When slides are already built and none carry slideSubtitle, the subtitle is intentionally empty.
+  if (Array.isArray(editingItem.slides) && editingItem.slides.length > 0) {
+    return '';
+  }
+
+  const rawItemSub = editingItem.subtitle?.trim() || '';
+  return rawItemSub && !GENERIC_SCHEDULE_LIST_BADGES.has(rawItemSub) ? rawItemSub : '';
+}
+
+/**
+ * Computes the PlaylistItem.subtitle stored on save: uses explicit Sub Judul when present,
+ * otherwise resets to the kind badge so cleared subtitles never remain cached in item.subtitle.
+ */
+export function resolveSavedScheduleItemSubtitle(
+  slideSubtitle: string,
+  kind: CustomScheduleKind
+): string {
+  const cleaned = slideSubtitle.trim();
+  return cleaned || getScheduleKindBadge(kind);
+}

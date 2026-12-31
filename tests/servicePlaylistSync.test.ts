@@ -305,6 +305,7 @@ describe('servicePlaylistSync lossless Playlist <-> Jadwal Ibadah sync', () => {
     expect(restored.operatorNotes).toBe('Tampilkan jam 08.45');
     expect(restored.rawLyrics).toBe('WL: B\nMUSIK: C');
     expect(restored.slides[0].lines).toEqual(['WL: B', 'MUSIK: C']);
+    expect(restored.slides[0].slideSubtitle).toBeUndefined();
     expect(restored.backgroundUrl).toBe('/custom-bg.jpg');
     expect(restored.motionPreset).toBe('heavenly_atmosphere');
   });
