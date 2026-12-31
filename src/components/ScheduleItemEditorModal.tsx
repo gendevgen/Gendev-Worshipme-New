@@ -6,6 +6,8 @@ import {
   ArrowDown,
   ArrowUp,
   CalendarClock,
+  Eye,
+  EyeOff,
   FileText,
   Film,
   HandHeart,
@@ -13,6 +15,8 @@ import {
   Maximize2,
   Megaphone,
   Minimize2,
+  Minus,
+  MousePointerClick,
   Palette,
   Plus,
   RotateCcw,
@@ -21,8 +25,12 @@ import {
   Trash2,
   Upload,
   Users,
+  Wand2,
 } from 'lucide-react';
-import { SlideCanvas } from '@/src/components/SlideCanvas';
+import {
+  ScheduleCanvaStage,
+  type ScheduleCanvaLayer,
+} from '@/src/components/ScheduleCanvaStage';
 import { Button } from '@/src/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, Slider } from '@/src/components/ui/controls';
 import { Input, Textarea } from '@/src/components/ui/input';
@@ -36,6 +44,9 @@ import {
 } from '@/src/utils/worshipThemes';
 import {
   buildCustomScheduleSlides,
+  computeIndependentScheduleFontSizes,
+  computeRosterLongestChars,
+  computeSmartSchedulePresetSizes,
   DEFAULT_ANNOUNCEMENT_TEXT,
   DEFAULT_ANNOUNCEMENT_TITLE,
   DEFAULT_PRAYER_TEXT,
@@ -78,6 +89,12 @@ const SCHEDULE_COLOR_SWATCHES = [
 ];
 
 const DARK_BG_SWATCHES = ['#090D1F', '#0F0720', '#1E1B4B', '#06202B', '#1F0A18', '#09090B'];
+const CANVA_FONT_SIZE_PRESETS = [24, 32, 38, 44, 52, 60, 72, 84, 96, 112, 128, 144, 168, 196, 220];
+const CANVA_LAYER_LIMITS: Record<ScheduleCanvaLayer, { min: number; max: number }> = {
+  title: { min: 20, max: 240 },
+  subtitle: { min: 14, max: 160 },
+  body: { min: 16, max: 220 },
+};
 
 const DEFAULT_SUBTITLE_BY_KIND: Record<CustomScheduleKind, string> = {
   roster: 'Pelayan Ibadah',
@@ -131,7 +148,9 @@ export function ScheduleItemEditorModal({
   const [operatorNotes, setOperatorNotes] = useState('');
   const [previewIdx, setPreviewIdx] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
-  const [colorTarget, setColorTarget] = useState<'body' | 'title' | 'subtitle'>('body');
+  const [selectedLayer, setSelectedLayer] = useState<ScheduleCanvaLayer>('body');
+  const [showCanvaGuides, setShowCanvaGuides] = useState(true);
+  const [colorTarget, setColorTarget] = useState<'body' | 'role' | 'title' | 'subtitle'>('body');
   const [uploadingBg, setUploadingBg] = useState(false);
   const [uploadStatusMsg, setUploadStatusMsg] = useState<string | null>(null);
   const bgVideoInputRef = useRef<HTMLInputElement | null>(null);
@@ -157,6 +176,7 @@ export function ScheduleItemEditorModal({
     setPreviewIdx(0);
     setUploadStatusMsg(null);
     setScheduleSavedMsg(null);
+    setSelectedLayer('body');
     setColorTarget('body');
 
     const baseScheduleTyp = loadDefaultScheduleTypography();
@@ -233,7 +253,16 @@ export function ScheduleItemEditorModal({
       setBackgroundUrl(getDefaultBackgroundForScheduleKind(nextKind));
     }
 
-    if (editingItem) return;
+    if (editingItem) {
+      if (nextKind === 'roster' && rosterRows.length === 0) {
+        const parsed = parseRosterContent(rawContent || title, title);
+        setRosterRows(
+          parsed.rows.length > 0 ? parsed.rows : DEFAULT_ROSTER_ROWS.map((r) => ({ ...r }))
+        );
+        setRosterInputMode('form');
+      }
+      return;
+    }
 
     setSlideSubtitle(DEFAULT_SUBTITLE_BY_KIND[nextKind]);
 
@@ -266,34 +295,72 @@ export function ScheduleItemEditorModal({
     setDraftTypography((prev) => ({ ...prev, ...patch }));
   };
 
-  const setManualFontPx = (nextSize: number) => {
-    const clamped = Math.min(220, Math.max(36, Math.round(nextSize)));
+  const setLayerFontPx = (layer: ScheduleCanvaLayer, nextSize: number) => {
+    const limits = CANVA_LAYER_LIMITS[layer];
+    const clamped = Math.min(limits.max, Math.max(limits.min, Math.round(nextSize)));
+    if (layer === 'title') {
+      patchDraftTyp({ titleFontSize: clamped });
+    } else if (layer === 'subtitle') {
+      patchDraftTyp({ subtitleFontSize: clamped });
+    } else {
+      patchDraftTyp({
+        bodyFontSize: clamped,
+        textScalingMode: 'fixed',
+        autoFitMode: 'fixed',
+        autoFitFullScreen: false,
+        maxFontSize: clamped,
+        manualFontSize: clamped,
+        lockFontSize: true,
+      });
+    }
+  };
+
+  const adjustLayerFontSize = (layer: ScheduleCanvaLayer, delta: number) => {
+    const cur = layerFontSizes[layer];
+    setLayerFontPx(layer, cur + delta);
+  };
+
+  const handleSelectCanvaLayer = (layer: ScheduleCanvaLayer) => {
+    setSelectedLayer(layer);
+    setColorTarget(layer);
+  };
+
+  const handleApplySmartPreset = (preset: 'compact' | 'balanced' | 'bold' | 'autofit') => {
+    const safeTitle = title.trim() || (kind === 'roster' ? DEFAULT_ROSTER_TITLE : 'Item Schedule');
+    const isRosterKind = kind === 'roster';
+    const bodyLinesForFit = isRosterKind
+      ? rosterRows.map((r) => `${r.role} : ${r.person}`)
+      : (activePreviewSlide?.lines || []).filter((l) => l.trim().length > 0);
+    const bodyLongestChars = isRosterKind
+      ? computeRosterLongestChars(rosterRows)
+      : bodyLinesForFit.reduce((maxLen, ln) => {
+          const maxWord = ln.split(/\s+/).reduce((m, w) => Math.max(m, w.length), 0);
+          return Math.max(maxLen, maxWord);
+        }, 0);
+
+    const next = computeSmartSchedulePresetSizes({
+      preset,
+      isRoster: isRosterKind,
+      isHeroTitleOnly: !isRosterKind && bodyLinesForFit.length === 0,
+      titleText: safeTitle,
+      subtitleText: slideSubtitle.trim(),
+      rowOrLineCount: Math.max(1, bodyLinesForFit.length),
+      bodyLongestChars,
+      maxWidthPct: draftTypography.maxWidthPct ?? 96,
+    });
+
     patchDraftTyp({
+      titleFontSize: next.titleFontSize,
+      subtitleFontSize: next.subtitleFontSize,
+      bodyFontSize: next.bodyFontSize,
+      scheduleRowGapPx: next.scheduleRowGapPx,
+      scheduleHeaderGapPx: next.scheduleHeaderGapPx,
+      manualFontSize: next.bodyFontSize,
+      maxFontSize: next.bodyFontSize,
       textScalingMode: 'fixed',
       autoFitMode: 'fixed',
-      autoFitFullScreen: false,
-      maxFontSize: clamped,
-      manualFontSize: clamped,
+      autoFitFullScreen: preset === 'autofit',
       lockFontSize: true,
-    });
-  };
-
-  const adjustItemFontSize = (delta: number) => {
-    const cur = draftTypography.manualFontSize || draftTypography.maxFontSize || 84;
-    setManualFontPx(cur + delta);
-  };
-
-  const handleToggleFullScreen = () => {
-    const nextFull = !draftTypography.autoFitFullScreen;
-    const px = draftTypography.manualFontSize || draftTypography.maxFontSize || 84;
-    patchDraftTyp({
-      textScalingMode: nextFull ? 'fill' : 'fixed',
-      autoFitMode: nextFull ? 'fit_screen' : 'fixed',
-      autoFitFullScreen: nextFull,
-      autoFitScope: draftTypography.autoFitScope || 'stanza',
-      lockFontSize: !nextFull,
-      manualFontSize: nextFull ? null : px,
-      maxFontSize: px,
     });
   };
 
@@ -449,19 +516,117 @@ export function ScheduleItemEditorModal({
     onOpenChange(false);
   };
 
-  const activeBodyPx = Math.min(220, Math.max(36, draftTypography.manualFontSize || draftTypography.maxFontSize || 84));
-  const autoDefaultTitlePx = kind === 'roster' ? 78 : 84;
-  const autoDefaultSubtitlePx = kind === 'roster' ? 36 : 38;
-  const activeTitlePx = draftTypography.titleFontSize ?? autoDefaultTitlePx;
-  const activeSubtitlePx = draftTypography.subtitleFontSize ?? autoDefaultSubtitlePx;
-  const activeWidthPct = Math.min(100, Math.max(55, draftTypography.maxWidthPct ?? 92));
+  const isRosterKind = kind === 'roster';
+  const activeBodyLinesForMetrics = isRosterKind
+    ? rosterRows.filter((r) => r.role.trim() || r.person.trim())
+    : (activePreviewSlide?.lines || []).filter((l) => l.trim().length > 0);
+  const metricLongestChars = isRosterKind
+    ? computeRosterLongestChars(rosterRows)
+    : (activeBodyLinesForMetrics as string[]).reduce((maxLen, ln) => {
+        const maxWord = ln.split(/\s+/).reduce((m, w) => Math.max(m, w.length), 0);
+        return Math.max(maxLen, maxWord);
+      }, 0);
+
+  const activeSafePadPct = Math.min(16, Math.max(1, Number(draftTypography.safeAreaPaddingPct ?? 3.5)));
+
+  const computedSizes = computeIndependentScheduleFontSizes({
+    typography: draftTypography,
+    designWidth: 1920,
+    designHeight: 1080,
+    safePadPct: activeSafePadPct,
+    bottomPadPct: activeSafePadPct,
+    textScale: 1,
+    titleText: title.trim(),
+    subtitleText: slideSubtitle.trim(),
+    bodyLongestChars: metricLongestChars,
+    isRoster: isRosterKind,
+    isHeroTitleOnly: !isRosterKind && activeBodyLinesForMetrics.length === 0,
+    rowOrLineCount: Math.max(1, activeBodyLinesForMetrics.length),
+    useTwoCols: isRosterKind && activeBodyLinesForMetrics.length >= 11,
+  });
+
+  const layerFontSizes: Record<ScheduleCanvaLayer, number> = {
+    title: computedSizes.rawTitle,
+    subtitle: computedSizes.rawSubtitle,
+    body: computedSizes.rawBody,
+  };
+  const actualLayerDesignPx: Record<ScheduleCanvaLayer, number> = {
+    title: computedSizes.actualTitleDesignPx,
+    subtitle: computedSizes.actualSubtitleDesignPx,
+    body: computedSizes.actualBodyDesignPx,
+  };
+  const layerClamped: Record<ScheduleCanvaLayer, boolean> = {
+    title: computedSizes.titleClamped,
+    subtitle: computedSizes.subtitleClamped,
+    body: computedSizes.bodyClamped,
+  };
+
+  const activeLayerSizePx = layerFontSizes[selectedLayer];
+  const activeLayerActualPx = actualLayerDesignPx[selectedLayer];
+  const activeLayerClamped = layerClamped[selectedLayer];
+  const activeLayerLimits = CANVA_LAYER_LIMITS[selectedLayer];
+  const activeLayerFontFamily =
+    selectedLayer === 'title'
+      ? draftTypography.titleFontFamily || draftTypography.fontFamily
+      : selectedLayer === 'subtitle'
+      ? draftTypography.subtitleFontFamily || draftTypography.fontFamily
+      : draftTypography.fontFamily;
+  const activeLayerWeight =
+    selectedLayer === 'title'
+      ? draftTypography.titleFontWeight ?? 800
+      : selectedLayer === 'subtitle'
+      ? draftTypography.subtitleFontWeight ?? 500
+      : draftTypography.fontWeight;
+  const activeLayerIsCustomSize =
+    selectedLayer === 'title'
+      ? Boolean(draftTypography.titleFontSize)
+      : selectedLayer === 'subtitle'
+      ? Boolean(draftTypography.subtitleFontSize)
+      : Boolean(draftTypography.bodyFontSize);
+
+  const setActiveLayerFontFamily = (font: string) => {
+    if (selectedLayer === 'title') {
+      patchDraftTyp({ titleFontFamily: font });
+    } else if (selectedLayer === 'subtitle') {
+      patchDraftTyp({ subtitleFontFamily: font });
+    } else {
+      patchDraftTyp({ fontFamily: font });
+    }
+  };
+
+  const toggleActiveLayerBold = () => {
+    if (selectedLayer === 'title') {
+      patchDraftTyp({ titleFontWeight: activeLayerWeight >= 800 ? 600 : 900 });
+    } else if (selectedLayer === 'subtitle') {
+      patchDraftTyp({ subtitleFontWeight: activeLayerWeight >= 700 ? 400 : 700 });
+    } else {
+      patchDraftTyp({ fontWeight: activeLayerWeight >= 800 ? 500 : 800 });
+    }
+  };
+
+  const resetActiveLayerToAuto = () => {
+    if (selectedLayer === 'title') {
+      patchDraftTyp({ titleFontSize: null });
+    } else if (selectedLayer === 'subtitle') {
+      patchDraftTyp({ subtitleFontSize: null });
+    } else {
+      patchDraftTyp({ bodyFontSize: null });
+    }
+  };
+
+  const activeWidthPct = Math.min(100, Math.max(40, draftTypography.maxWidthPct ?? 96));
   const activeOverlayPct = Math.round((draftTypography.backgroundOverlayOpacity ?? 0.38) * 100);
+  const activeRowGapPx = draftTypography.scheduleRowGapPx ?? (isRosterKind ? 14 : 16);
+  const activeHeaderGapPx = draftTypography.scheduleHeaderGapPx ?? 24;
+  const activeOffsetYPx = draftTypography.scheduleOffsetY ?? 0;
 
   const activeSwatchColor =
     colorTarget === 'title'
       ? draftTypography.titleColor || '#FEF08A'
       : colorTarget === 'subtitle'
       ? draftTypography.subtitleColor || '#F1F5F9'
+      : colorTarget === 'role'
+      ? draftTypography.scheduleRoleColor || '#FDE68A'
       : draftTypography.textColor;
 
   const setActiveSwatchColor = (hex: string) => {
@@ -469,6 +634,8 @@ export function ScheduleItemEditorModal({
       patchDraftTyp({ titleColor: hex });
     } else if (colorTarget === 'subtitle') {
       patchDraftTyp({ subtitleColor: hex });
+    } else if (colorTarget === 'role') {
+      patchDraftTyp({ scheduleRoleColor: hex });
     } else {
       patchDraftTyp({ textColor: hex });
     }
@@ -770,13 +937,43 @@ export function ScheduleItemEditorModal({
               </div>
             )}
 
-            {/* GAYA TEKS, UKURAN & POSISI */}
-            <div className="rounded-xl border border-violet-400/20 bg-[#0D0822]/85 p-3 space-y-2.5">
+            {/* CANVA-STYLE CONTEXTUAL TYPOGRAPHY & FONT SIZE STUDIO */}
+            <div className="rounded-xl border border-violet-400/30 bg-[#0D0822]/95 p-3 space-y-2.5 shadow-inner">
+              {/* Top Row: Layer Switcher Pills + Smart Presets + Default Save */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-200">
-                  <Palette className="h-3.5 w-3.5 text-violet-400" />
-                  {`Gaya Teks & Ukuran Schedule (${hasItemOverride ? 'Gaya Item Ini' : 'Default Schedule'})`}
-                </span>
+                <div className="inline-flex items-center gap-1 rounded-xl border border-violet-400/25 bg-[#160F33] p-0.5">
+                  {(
+                    [
+                      ['title', 'Judul', `${layerFontSizes.title}`],
+                      ['subtitle', 'Sub Judul', `${layerFontSizes.subtitle}`],
+                      ['body', isRosterKind ? 'Petugas' : 'Isi', `${layerFontSizes.body}`],
+                    ] as const
+                  ).map(([layerId, label, sizeStr]) => {
+                    const active = selectedLayer === layerId;
+                    return (
+                      <button
+                        key={layerId}
+                        type="button"
+                        onClick={() => handleSelectCanvaLayer(layerId)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all whitespace-nowrap ${
+                          active
+                            ? 'bg-violet-600 text-white shadow-sm'
+                            : 'text-violet-200/75 hover:bg-violet-500/15 hover:text-white'
+                        }`}
+                      >
+                        <span>{label}</span>
+                        <span
+                          className={`font-mono text-[10px] tabular-nums px-1 rounded ${
+                            active ? 'bg-black/25 text-violet-100' : 'text-violet-300/65'
+                          }`}
+                        >
+                          {sizeStr}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <div className="flex flex-wrap items-center gap-1.5">
                   {scheduleSavedMsg && (
                     <span className="text-[10px] text-emerald-300 font-medium">
@@ -794,7 +991,7 @@ export function ScheduleItemEditorModal({
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-violet-400/30 bg-[#181136] text-[10px] text-violet-200 hover:text-white"
                       title="Kembalikan ke setelan Default Schedule (terpisah dari lagu)"
                     >
-                      <RotateCcw className="h-2.5 w-2.5" /> Reset Gaya
+                      <RotateCcw className="h-2.5 w-2.5" /> Reset
                     </button>
                   )}
                   <button
@@ -803,154 +1000,299 @@ export function ScheduleItemEditorModal({
                       const saved = saveDefaultScheduleTypography(draftTypography);
                       setDraftTypography(saved);
                       setHasItemOverride(false);
-                      setScheduleSavedMsg('Tersimpan ke Default Schedule');
+                      setScheduleSavedMsg('Default tersimpan');
                     }}
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-emerald-400/35 bg-emerald-600/20 text-[10px] text-emerald-200 hover:bg-emerald-600/35"
                     title="Simpan gaya ini sebagai Default khusus item Schedule (tidak mengubah Tema Default Lagu)"
                   >
-                    Simpan Default Schedule
+                    Simpan Default
                   </button>
                 </div>
               </div>
 
-              {/* Font, Effect, Bold, Alignment, Shadows */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <select
-                  value={draftTypography.fontFamily}
-                  onChange={(e) => patchDraftTyp({ fontFamily: e.target.value })}
-                  aria-label="Pilih Jenis Font Schedule"
-                  className="h-7 rounded-lg border border-violet-400/25 bg-[#181136] text-violet-100 px-2 text-xs font-medium max-w-[140px]"
-                >
-                  {WORSHIP_FONT_OPTIONS.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
+              {/* Canva Main Toolbar Row: Font Family + Exact Numeric Size Stepper (- [84] +) + Bold + AA + Align */}
+              <div className="space-y-1.5 rounded-xl border border-violet-400/20 bg-[#150E32] p-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <select
+                    value={activeLayerFontFamily}
+                    onChange={(e) => setActiveLayerFontFamily(e.target.value)}
+                    aria-label="Pilih Font Layer Terpilih"
+                    title={`Jenis font khusus untuk ${selectedLayer === 'title' ? 'Judul' : selectedLayer === 'subtitle' ? 'Sub Judul' : 'Isi'}`}
+                    className="h-8 rounded-lg border border-violet-400/25 bg-[#0C0820] text-violet-50 px-2 text-xs font-medium flex-1 min-w-[125px] max-w-[165px]"
+                  >
+                    {WORSHIP_FONT_OPTIONS.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </select>
 
-                <select
-                  value={draftTypography.textEffect || 'none'}
-                  onChange={(e) => patchDraftTyp({ textEffect: e.target.value as TextEffectStyle })}
-                  aria-label="Pilih Efek Teks"
-                  className="h-7 rounded-lg border border-violet-400/25 bg-[#181136] text-violet-100 px-2 text-xs font-medium max-w-[145px]"
-                >
-                  {TEXT_EFFECT_OPTIONS.map((ef) => (
-                    <option key={ef.id} value={ef.id}>
-                      {ef.label}
-                    </option>
-                  ))}
-                </select>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    patchDraftTyp({
-                      fontWeight: draftTypography.fontWeight >= 800 ? 600 : 800,
-                    })
-                  }
-                  className={`h-7 px-2 rounded-lg border text-xs font-bold transition-colors ${
-                    draftTypography.fontWeight >= 700
-                      ? 'border-violet-400/60 bg-violet-500/25 text-white'
-                      : 'border-violet-400/25 bg-[#181136] text-violet-200/80'
-                  }`}
-                  title="Tebal Huruf (Bold)"
-                >
-                  B
-                </button>
-
-                <div className="inline-flex items-center rounded-lg border border-violet-400/25 bg-[#181136] overflow-hidden">
-                  {(
-                    [
-                      ['left', AlignLeft, 'Rata Kiri'],
-                      ['center', AlignCenter, 'Rata Tengah'],
-                      ['right', AlignRight, 'Rata Kanan'],
-                    ] as const
-                  ).map(([al, Icon, label]) => (
+                  {/* Canva-Style Exact px Size Stepper with Direct Numeric Input */}
+                  <div className="inline-flex items-center rounded-lg border border-violet-400/35 bg-[#0C0820] overflow-hidden h-8">
                     <button
-                      key={al}
                       type="button"
-                      onClick={() => patchDraftTyp({ textAlign: al })}
-                      title={label}
-                      className={`h-7 w-7 flex items-center justify-center transition-colors ${
-                        draftTypography.textAlign === al
-                          ? 'bg-violet-600 text-white'
-                          : 'text-violet-300/70 hover:text-white'
-                      }`}
+                      onClick={() => adjustLayerFontSize(selectedLayer, -4)}
+                      className="h-full px-2 text-violet-100 hover:bg-violet-600/35 transition-colors"
+                      title={`Perkecil ukuran (-4px)`}
+                      aria-label="Perkecil ukuran font"
                     >
-                      <Icon className="h-3.5 w-3.5" />
+                      <Minus className="h-3.5 w-3.5" />
                     </button>
-                  ))}
+                    <input
+                      type="number"
+                      min={activeLayerLimits.min}
+                      max={activeLayerLimits.max}
+                      step={2}
+                      value={activeLayerSizePx}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        if (Number.isFinite(val) && val > 0) {
+                          setLayerFontPx(selectedLayer, val);
+                        }
+                      }}
+                      aria-label="Ukuran Font Exact (px)"
+                      className="w-11 h-full bg-transparent text-center font-mono text-xs font-bold tabular-nums text-white focus:outline-none focus:bg-violet-950/60"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => adjustLayerFontSize(selectedLayer, 4)}
+                      className="h-full px-2 text-violet-100 hover:bg-violet-600/35 transition-colors"
+                      title={`Perbesar ukuran (+4px)`}
+                      aria-label="Perbesar ukuran font"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Quick Size Preset Dropdown */}
+                  <select
+                    value={CANVA_FONT_SIZE_PRESETS.includes(activeLayerSizePx) ? String(activeLayerSizePx) : ''}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isFinite(v) && v > 0) setLayerFontPx(selectedLayer, v);
+                    }}
+                    aria-label="Ukuran Cepat"
+                    title="Pilih ukuran cepat standar"
+                    className="h-8 rounded-lg border border-violet-400/20 bg-[#0C0820] text-violet-200 px-1.5 text-[11px] font-mono tabular-nums"
+                  >
+                    <option value="">Size</option>
+                    {CANVA_FONT_SIZE_PRESETS.filter(
+                      (s) => s >= activeLayerLimits.min && s <= activeLayerLimits.max
+                    ).map((s) => (
+                      <option key={s} value={s}>
+                        {s}px
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={toggleActiveLayerBold}
+                    className={`h-8 w-8 rounded-lg border text-xs font-extrabold transition-colors ${
+                      activeLayerWeight >= 700
+                        ? 'border-violet-400/70 bg-violet-600 text-white'
+                        : 'border-violet-400/20 bg-[#0C0820] text-violet-200/80 hover:text-white'
+                    }`}
+                    title="Tebal Huruf (Bold)"
+                  >
+                    B
+                  </button>
+
+                  {selectedLayer === 'title' && (
+                    <button
+                      type="button"
+                      onClick={() => patchDraftTyp({ titleUppercase: draftTypography.titleUppercase === false })}
+                      className={`h-8 px-2 rounded-lg border text-[11px] font-bold transition-colors ${
+                        draftTypography.titleUppercase !== false
+                          ? 'border-violet-400/70 bg-violet-600 text-white'
+                          : 'border-violet-400/20 bg-[#0C0820] text-violet-200/80'
+                      }`}
+                      title="Huruf Besar Semua (AA) vs Normal (Aa)"
+                    >
+                      {draftTypography.titleUppercase !== false ? 'AA' : 'Aa'}
+                    </button>
+                  )}
+
+                  <div className="inline-flex items-center rounded-lg border border-violet-400/20 bg-[#0C0820] overflow-hidden h-8 ml-auto">
+                    {(
+                      [
+                        ['left', AlignLeft, 'Rata Kiri'],
+                        ['center', AlignCenter, 'Rata Tengah'],
+                        ['right', AlignRight, 'Rata Kanan'],
+                      ] as const
+                    ).map(([al, Icon, label]) => (
+                      <button
+                        key={al}
+                        type="button"
+                        onClick={() => patchDraftTyp({ textAlign: al })}
+                        title={label}
+                        className={`h-full w-7 flex items-center justify-center transition-colors ${
+                          draftTypography.textAlign === al
+                            ? 'bg-violet-600 text-white'
+                            : 'text-violet-300/75 hover:text-white'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                {/* Vertical Position */}
-                <div className="inline-flex items-center rounded-lg border border-violet-400/25 bg-[#181136] overflow-hidden text-[10px]">
-                  {(
-                    [
-                      ['top', 'Atas'],
-                      ['middle', 'Tengah'],
-                      ['bottom', 'Bawah'],
-                    ] as const
-                  ).map(([va, vaLabel], idx) => (
-                    <button
-                      key={va}
-                      type="button"
-                      onClick={() => patchDraftTyp({ verticalAlign: va })}
-                      className={`h-7 px-2 whitespace-nowrap ${idx > 0 ? 'border-l border-violet-400/20' : ''} ${
-                        (draftTypography.verticalAlign || 'middle') === va
-                          ? 'bg-violet-600 text-white font-semibold'
-                          : 'text-violet-300/75 hover:text-white'
-                      }`}
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-violet-400/15">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10.5px] text-violet-300/75">Efek:</span>
+                    <select
+                      value={draftTypography.textEffect || 'none'}
+                      onChange={(e) => patchDraftTyp({ textEffect: e.target.value as TextEffectStyle })}
+                      aria-label="Pilih Efek Teks"
+                      className="h-7 rounded-lg border border-violet-400/20 bg-[#0C0820] text-violet-200 px-2 text-[11px]"
                     >
-                      {vaLabel}
-                    </button>
-                  ))}
-                </div>
+                      {TEXT_EFFECT_OPTIONS.map((ef) => (
+                        <option key={ef.id} value={ef.id}>
+                          {ef.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                <div className="inline-flex items-center rounded-lg border border-violet-400/25 bg-[#181136] overflow-hidden text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => patchDraftTyp({ textShadow: !draftTypography.textShadow })}
-                    className={`h-7 px-2 ${
-                      draftTypography.textShadow ? 'bg-violet-500/25 text-violet-200 font-medium' : 'text-violet-300/60'
-                    }`}
-                  >
-                    Shadow
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => patchDraftTyp({ textOutline: !draftTypography.textOutline })}
-                    className={`h-7 px-2 border-l border-violet-400/20 ${
-                      draftTypography.textOutline ? 'bg-violet-500/25 text-violet-200 font-medium' : 'text-violet-300/60'
-                    }`}
-                  >
-                    Outline
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      patchDraftTyp({
-                        textBackgroundOpacity: draftTypography.textBackgroundOpacity > 0 ? 0 : 0.48,
-                      })
-                    }
-                    className={`h-7 px-2 border-l border-violet-400/20 ${
-                      draftTypography.textBackgroundOpacity > 0
-                        ? 'bg-violet-500/25 text-violet-200 font-medium'
-                        : 'text-violet-300/60'
-                    }`}
-                  >
-                    Kotak
-                  </button>
+                  {activeLayerIsCustomSize && (
+                    <button
+                      type="button"
+                      onClick={resetActiveLayerToAuto}
+                      className="h-7 px-2.5 rounded-lg border border-violet-400/25 bg-[#0C0820] text-[10.5px] font-medium text-violet-200 hover:border-violet-400/60 hover:text-white transition-colors"
+                      title="Kembalikan ukuran layer ini ke Auto"
+                    >
+                      Reset Auto ({selectedLayer === 'title' ? 'Judul' : selectedLayer === 'subtitle' ? 'Sub Judul' : isRosterKind ? 'Petugas' : 'Isi'})
+                    </button>
+                  )}
                 </div>
               </div>
 
-              {/* Warna Target Switcher (Judul / Sub Judul / Isi) */}
+              {/* Direct Slider + Actual Size Feedback for Selected Layer */}
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                  <span className="text-violet-200/85 font-medium">
+                    Skala Cepat{' '}
+                    <strong className="text-white">
+                      {selectedLayer === 'title' ? 'Judul' : selectedLayer === 'subtitle' ? 'Sub Judul' : isRosterKind ? 'Petugas' : 'Isi'}
+                    </strong>
+                    {activeLayerClamped && (
+                      <span className="ml-2 rounded bg-amber-500/20 border border-amber-400/40 px-1.5 py-0.5 text-[10px] text-amber-200 font-medium">
+                        Pas layar: {activeLayerActualPx}px
+                      </span>
+                    )}
+                  </span>
+                  <span className="font-mono tabular-nums text-violet-200">
+                    {activeLayerSizePx}px
+                  </span>
+                </div>
+                <Slider
+                  value={[activeLayerSizePx]}
+                  min={activeLayerLimits.min}
+                  max={activeLayerLimits.max}
+                  step={2}
+                  onValueChange={([v]) => setLayerFontPx(selectedLayer, v)}
+                />
+              </div>
+
+              {/* One-Click Canva Smart Size Presets + Vertical Position + Style Flags */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      ['compact', 'Kecil'],
+                      ['balanced', 'Seimbang'],
+                      ['bold', 'Besar'],
+                      ['autofit', 'Pas Layar'],
+                    ] as const
+                  ).map(([pid, plabel]) => (
+                    <button
+                      key={pid}
+                      type="button"
+                      onClick={() => handleApplySmartPreset(pid)}
+                      className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border text-[10.5px] font-semibold transition-all ${
+                        pid === 'autofit'
+                          ? 'border-emerald-400/45 bg-emerald-600/20 text-emerald-100 hover:bg-emerald-600/35'
+                          : 'border-violet-400/25 bg-[#181136] text-violet-100 hover:bg-violet-600/30 hover:border-violet-400/50'
+                      }`}
+                    >
+                      {pid === 'autofit' && <Wand2 className="h-3 w-3" />}
+                      {plabel}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="inline-flex items-center rounded-lg border border-violet-400/25 bg-[#181136] overflow-hidden text-[10px]">
+                    {(
+                      [
+                        ['top', 'Atas'],
+                        ['middle', 'Tengah'],
+                        ['bottom', 'Bawah'],
+                      ] as const
+                    ).map(([va, vaLabel], idx) => (
+                      <button
+                        key={va}
+                        type="button"
+                        onClick={() => patchDraftTyp({ verticalAlign: va, scheduleOffsetY: 0 })}
+                        className={`h-7 px-2 whitespace-nowrap ${idx > 0 ? 'border-l border-violet-400/20' : ''} ${
+                          (draftTypography.verticalAlign || 'middle') === va
+                            ? 'bg-violet-600 text-white font-semibold'
+                            : 'text-violet-300/75 hover:text-white'
+                        }`}
+                      >
+                        {vaLabel}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="inline-flex items-center rounded-lg border border-violet-400/25 bg-[#181136] overflow-hidden text-[10.5px]">
+                    <button
+                      type="button"
+                      onClick={() => patchDraftTyp({ textShadow: !draftTypography.textShadow })}
+                      className={`h-7 px-2 ${
+                        draftTypography.textShadow ? 'bg-violet-500/25 text-violet-100 font-medium' : 'text-violet-300/60'
+                      }`}
+                    >
+                      Shadow
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => patchDraftTyp({ textOutline: !draftTypography.textOutline })}
+                      className={`h-7 px-2 border-l border-violet-400/20 ${
+                        draftTypography.textOutline ? 'bg-violet-500/25 text-violet-100 font-medium' : 'text-violet-300/60'
+                      }`}
+                    >
+                      Outline
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchDraftTyp({
+                          textBackgroundOpacity: draftTypography.textBackgroundOpacity > 0 ? 0 : 0.48,
+                        })
+                      }
+                      className={`h-7 px-2 border-l border-violet-400/20 ${
+                        draftTypography.textBackgroundOpacity > 0
+                          ? 'bg-violet-500/25 text-violet-100 font-medium'
+                          : 'text-violet-300/60'
+                      }`}
+                    >
+                      Kotak
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Warna Target + Swatches */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-violet-400/15">
                 <div className="inline-flex items-center rounded-lg border border-violet-400/25 bg-[#181136] overflow-hidden text-[10px]">
                   {(
                     [
-                      ['body', 'Warna Isi'],
-                      ['title', 'Warna Judul'],
-                      ['subtitle', 'Warna Sub Judul'],
+                      ['body', isRosterKind ? 'Nama' : 'Isi'],
+                      ...(isRosterKind ? ([['role', 'Peran']] as const) : []),
+                      ['title', 'Judul'],
+                      ['subtitle', 'Sub Judul'],
                     ] as const
                   ).map(([targetId, targetLabel], idx) => (
                     <button
@@ -974,7 +1316,7 @@ export function ScheduleItemEditorModal({
                       key={sw.hex}
                       type="button"
                       onClick={() => setActiveSwatchColor(sw.hex)}
-                      title={`${colorTarget === 'title' ? 'Warna Judul' : colorTarget === 'subtitle' ? 'Warna Sub Judul' : 'Warna Isi'}: ${sw.label}`}
+                      title={`Warna: ${sw.label}`}
                       className={`h-4 w-4 rounded-sm border transition-transform ${
                         activeSwatchColor.toUpperCase() === sw.hex
                           ? 'border-violet-400 scale-110 ring-1 ring-violet-400'
@@ -994,107 +1336,76 @@ export function ScheduleItemEditorModal({
                 </div>
               </div>
 
-              {/* RESIZE SLIDERS: Ukuran Judul, Sub Judul, Isi, Lebar, Overlay */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 pt-1 border-t border-violet-400/15">
+              {/* Spacing & Layout Sliders (Clean 5-column grid including Margin Tepi) */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1 border-t border-violet-400/15">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-[10px] text-violet-200/80">
-                    <span>Ukuran Judul</span>
-                    <span className="font-mono tabular-nums text-violet-200">
-                      {draftTypography.titleFontSize ? `${draftTypography.titleFontSize}px` : `Auto (${activeTitlePx}px)`}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Slider
-                      value={[activeTitlePx]}
-                      min={40}
-                      max={240}
-                      step={2}
-                      onValueChange={([v]) => patchDraftTyp({ titleFontSize: v })}
-                    />
-                    {draftTypography.titleFontSize ? (
-                      <button
-                        type="button"
-                        onClick={() => patchDraftTyp({ titleFontSize: null })}
-                        className="text-[10px] text-violet-300 hover:text-white underline shrink-0"
-                      >
-                        Auto
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[10px] text-violet-200/80">
-                    <span>Ukuran Sub Judul</span>
-                    <span className="font-mono tabular-nums text-violet-200">
-                      {draftTypography.subtitleFontSize
-                        ? `${draftTypography.subtitleFontSize}px`
-                        : `Auto (${activeSubtitlePx}px)`}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Slider
-                      value={[activeSubtitlePx]}
-                      min={20}
-                      max={120}
-                      step={2}
-                      onValueChange={([v]) => patchDraftTyp({ subtitleFontSize: v })}
-                    />
-                    {draftTypography.subtitleFontSize ? (
-                      <button
-                        type="button"
-                        onClick={() => patchDraftTyp({ subtitleFontSize: null })}
-                        className="text-[10px] text-violet-300 hover:text-white underline shrink-0"
-                      >
-                        Auto
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[10px] text-violet-200/80">
-                    <span>Ukuran Isi / Utama</span>
-                    <span className="font-mono tabular-nums text-violet-200">
-                      {draftTypography.autoFitFullScreen ? 'Auto Penuh' : `${activeBodyPx}px`}
-                    </span>
+                    <span>Jarak Baris</span>
+                    <span className="font-mono tabular-nums text-violet-100">{activeRowGapPx}px</span>
                   </div>
                   <Slider
-                    value={[activeBodyPx]}
-                    min={36}
-                    max={220}
+                    value={[activeRowGapPx]}
+                    min={2}
+                    max={48}
                     step={2}
-                    onValueChange={([v]) => setManualFontPx(v)}
+                    onValueChange={([v]) => patchDraftTyp({ scheduleRowGapPx: v })}
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[10px] text-violet-200/80">
-                      <span>Lebar Teks</span>
-                      <span className="font-mono tabular-nums text-violet-200">{activeWidthPct}%</span>
-                    </div>
-                    <Slider
-                      value={[activeWidthPct]}
-                      min={55}
-                      max={100}
-                      step={1}
-                      onValueChange={([v]) => patchDraftTyp({ maxWidthPct: v })}
-                    />
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] text-violet-200/80">
+                    <span>Jarak Judul</span>
+                    <span className="font-mono tabular-nums text-violet-100">{activeHeaderGapPx}px</span>
                   </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[10px] text-violet-200/80">
-                      <span>Gelap Latar</span>
-                      <span className="font-mono tabular-nums text-violet-200">{activeOverlayPct}%</span>
-                    </div>
-                    <Slider
-                      value={[activeOverlayPct]}
-                      min={0}
-                      max={75}
-                      step={1}
-                      onValueChange={([v]) => patchDraftTyp({ backgroundOverlayOpacity: Number((v / 100).toFixed(2)) })}
-                    />
+                  <Slider
+                    value={[activeHeaderGapPx]}
+                    min={4}
+                    max={80}
+                    step={2}
+                    onValueChange={([v]) => patchDraftTyp({ scheduleHeaderGapPx: v })}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] text-violet-200/80">
+                    <span>Lebar Area</span>
+                    <span className="font-mono tabular-nums text-violet-100">{activeWidthPct}%</span>
                   </div>
+                  <Slider
+                    value={[activeWidthPct]}
+                    min={40}
+                    max={100}
+                    step={1}
+                    onValueChange={([v]) => patchDraftTyp({ maxWidthPct: v })}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] text-violet-200/80">
+                    <span>Margin Tepi</span>
+                    <span className="font-mono tabular-nums text-violet-100">{activeSafePadPct}%</span>
+                  </div>
+                  <Slider
+                    value={[activeSafePadPct]}
+                    min={1}
+                    max={12}
+                    step={0.5}
+                    onValueChange={([v]) => patchDraftTyp({ safeAreaPaddingPct: v })}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] text-violet-200/80">
+                    <span>Gelap Latar</span>
+                    <span className="font-mono tabular-nums text-violet-100">{activeOverlayPct}%</span>
+                  </div>
+                  <Slider
+                    value={[activeOverlayPct]}
+                    min={0}
+                    max={85}
+                    step={1}
+                    onValueChange={([v]) => patchDraftTyp({ backgroundOverlayOpacity: Number((v / 100).toFixed(2)) })}
+                  />
                 </div>
               </div>
             </div>
@@ -1300,67 +1611,72 @@ export function ScheduleItemEditorModal({
             </div>
           </div>
 
-          {/* RIGHT: REAL-TIME 16:9 PROJECTOR PREVIEW */}
+          {/* RIGHT: INTERACTIVE CANVA-STYLE 16:9 PROJECTOR CANVAS */}
           <div className={`${isExpanded ? 'lg:col-span-6' : 'lg:col-span-5'} flex flex-col justify-between space-y-3 lg:sticky lg:top-0 lg:self-start`}>
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-white">Preview Layar Proyektor (16:9)</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
+                  <MousePointerClick className="h-3.5 w-3.5 text-violet-400" />
+                  Kanvas Interaktif (16:9)
+                </span>
                 <div className="flex items-center gap-1.5">
-                  <div className="inline-flex items-center rounded-lg border border-violet-400/25 bg-[#0D0822] px-1 py-0.5 text-[11px] font-mono tabular-nums">
+                  <button
+                    type="button"
+                    onClick={() => setShowCanvaGuides((v) => !v)}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
+                      showCanvaGuides
+                        ? 'border-violet-400/50 bg-violet-500/20 text-violet-100'
+                        : 'border-violet-400/20 bg-[#0D0822] text-violet-300/75 hover:text-white'
+                    }`}
+                    title={showCanvaGuides ? 'Sembunyikan garis bantu untuk preview bersih' : 'Tampilkan garis bantu & handle resize'}
+                  >
+                    {showCanvaGuides ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                    {showCanvaGuides ? 'Garis Bantu' : 'Bersih'}
+                  </button>
+                  {activeOffsetYPx !== 0 && (
                     <button
                       type="button"
-                      onClick={() => adjustItemFontSize(-6)}
-                      className="px-1.5 py-0.5 rounded hover:bg-violet-500/20 font-bold text-violet-100"
-                      title="Perkecil Ukuran Font (min 36px)"
+                      onClick={() => patchDraftTyp({ scheduleOffsetY: 0 })}
+                      className="rounded-lg border border-fuchsia-400/40 bg-fuchsia-500/15 px-2 py-0.5 text-[10px] font-mono text-fuchsia-200 hover:bg-fuchsia-500/25"
+                      title="Kembalikan posisi vertikal ke tengah"
                     >
-                      A-
+                      Y:0
                     </button>
-                    <span className="px-1.5 text-violet-300 font-semibold">
-                      {draftTypography.autoFitFullScreen ? 'Penuh' : `${activeBodyPx}px`}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => adjustItemFontSize(6)}
-                      className="px-1.5 py-0.5 rounded hover:bg-violet-500/20 font-bold text-violet-100"
-                      title="Perbesar Ukuran Font (maks 220px)"
-                    >
-                      A+
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleToggleFullScreen}
-                      className={`px-1.5 py-0.5 rounded ml-0.5 text-[10px] font-sans font-semibold transition ${
-                        draftTypography.autoFitFullScreen
-                          ? 'bg-emerald-600/40 text-emerald-100'
-                          : 'text-violet-300 hover:bg-violet-500/20'
-                      }`}
-                      title="Otomatis besarkan font memenuhi layar tanpa keluar batas layar"
-                    >
-                      Penuh
-                    </button>
-                  </div>
+                  )}
                   <span className="text-[11px] font-mono text-violet-300 tabular-nums">
                     {generatedSlides.length} slide
                   </span>
                 </div>
               </div>
 
-              <div className="aspect-video w-full rounded-xl overflow-hidden border border-violet-400/25 bg-black shadow-lg">
-                <SlideCanvas
-                  slide={activePreviewSlide}
-                  peerSlides={generatedSlides}
-                  nextSlideText={
-                    generatedSlides[Math.min(previewIdx + 1, generatedSlides.length - 1)]?.text || null
-                  }
-                  fallbackBackgroundUrl={
-                    backgroundType === 'image' || backgroundType === 'video' ? backgroundUrl : undefined
-                  }
-                  fallbackBackgroundType={backgroundType}
-                  fallbackMotionPreset={backgroundType === 'motion' ? motionPreset : undefined}
-                  fallbackBackgroundColor={backgroundType === 'color' ? backgroundColor : undefined}
-                  typography={draftTypography}
-                  scale={isExpanded ? 0.25 : 0.185}
-                />
+              <ScheduleCanvaStage
+                slide={activePreviewSlide}
+                peerSlides={generatedSlides}
+                nextSlideText={
+                  generatedSlides[Math.min(previewIdx + 1, generatedSlides.length - 1)]?.text || null
+                }
+                backgroundType={backgroundType}
+                backgroundUrl={
+                  backgroundType === 'image' || backgroundType === 'video' ? backgroundUrl : undefined
+                }
+                motionPreset={backgroundType === 'motion' ? motionPreset : undefined}
+                backgroundColor={backgroundType === 'color' ? backgroundColor : undefined}
+                typography={draftTypography}
+                scale={isExpanded ? 0.25 : 0.185}
+                selectedLayer={selectedLayer}
+                onSelectLayer={handleSelectCanvaLayer}
+                showGuides={showCanvaGuides}
+                layerFontSizes={layerFontSizes}
+                layerClamped={layerClamped}
+                actualLayerDesignPx={actualLayerDesignPx}
+                onResizeLayerFont={setLayerFontPx}
+                onChangeOffsetY={(nextY) => patchDraftTyp({ scheduleOffsetY: nextY })}
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-violet-200/75">
+                <span>
+                  Klik <strong>Judul</strong>, <strong>Sub Judul</strong>, atau <strong>Isi</strong> di kanvas, lalu tarik sudut untuk ubah ukuran.
+                </span>
               </div>
 
               {generatedSlides.length > 1 && (
@@ -1382,8 +1698,8 @@ export function ScheduleItemEditorModal({
                 </div>
               )}
 
-              <p className="text-[11px] text-violet-200/70 leading-relaxed">
-                Editor Schedule terpisah penuh dari Tema Default Lagu — perubahan judul, sub judul, ukuran, warna, atau latar tidak memengaruhi lagu.
+              <p className="text-[11px] text-violet-200/60 leading-relaxed">
+                Editor Schedule terpisah penuh dari Tema Default Lagu — perubahan font, ukuran, warna, atau posisi tidak memengaruhi lagu.
               </p>
             </div>
           </div>

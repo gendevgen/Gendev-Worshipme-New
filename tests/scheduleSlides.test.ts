@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SCHEDULE_TYPOGRAPHY,
   buildCustomScheduleSlides,
+  computeIndependentScheduleFontSizes,
+  computeRosterLongestChars,
+  computeSmartSchedulePresetSizes,
   isIndependentScheduleType,
   loadDefaultScheduleTypography,
   resetDefaultScheduleTypography,
@@ -255,5 +258,109 @@ describe('buildCustomScheduleSlides & schedule sizing', () => {
         slides: slidesWithSubtitle,
       })
     ).toBe('Pukul 19.00 WIB');
+  });
+
+  it('uses exact bodyFontSize without row-count multiplier and computes smart Canva presets safely', () => {
+    const exactSmall = computeIndependentScheduleFontSizes({
+      typography: { ...DEFAULT_SCHEDULE_TYPOGRAPHY, bodyFontSize: 48, titleFontSize: 96, subtitleFontSize: 36 },
+      designWidth: 1920,
+      designHeight: 1080,
+      safePadPct: 6,
+      bottomPadPct: 6,
+      textScale: 1,
+      titleText: 'IBADAH MINGGU',
+      subtitleText: 'Sesi 1',
+      bodyLongestChars: 20,
+      isRoster: true,
+      rowOrLineCount: 8,
+    });
+    expect(exactSmall.rawBody).toBe(48);
+    expect(exactSmall.actualBodyDesignPx).toBe(48);
+    expect(exactSmall.rawTitle).toBe(96);
+    expect(exactSmall.rawSubtitle).toBe(36);
+    expect(exactSmall.bodyClamped).toBe(false);
+
+    const exactLarge = computeIndependentScheduleFontSizes({
+      typography: { ...DEFAULT_SCHEDULE_TYPOGRAPHY, bodyFontSize: 64, titleFontSize: 96, subtitleFontSize: 36 },
+      designWidth: 1920,
+      designHeight: 1080,
+      safePadPct: 6,
+      bottomPadPct: 6,
+      textScale: 1,
+      titleText: 'IBADAH MINGGU',
+      subtitleText: 'Sesi 1',
+      bodyLongestChars: 20,
+      isRoster: true,
+      rowOrLineCount: 8,
+    });
+    expect(exactLarge.actualBodyDesignPx).toBe(64);
+    expect(exactLarge.actualTitleDesignPx).toBe(96);
+
+    const compact = computeSmartSchedulePresetSizes({
+      preset: 'compact',
+      isRoster: true,
+      isHeroTitleOnly: false,
+      titleText: 'IBADAH MINGGU',
+      subtitleText: 'Sesi Pagi',
+      rowOrLineCount: 8,
+      bodyLongestChars: 22,
+    });
+    const bold = computeSmartSchedulePresetSizes({
+      preset: 'bold',
+      isRoster: true,
+      isHeroTitleOnly: false,
+      titleText: 'IBADAH MINGGU',
+      subtitleText: 'Sesi Pagi',
+      rowOrLineCount: 8,
+      bodyLongestChars: 22,
+    });
+    const autofit = computeSmartSchedulePresetSizes({
+      preset: 'autofit',
+      isRoster: false,
+      isHeroTitleOnly: true,
+      titleText: 'DOA SYAFAAT',
+      subtitleText: '',
+      rowOrLineCount: 1,
+      bodyLongestChars: 0,
+    });
+
+    expect(bold.titleFontSize).toBeGreaterThan(compact.titleFontSize);
+    expect(bold.bodyFontSize).toBeGreaterThan(compact.bodyFontSize);
+    expect(autofit.titleFontSize).toBeGreaterThanOrEqual(110);
+  });
+
+  it('uses wide schedule area defaults and clamps oversized roster body independently without shrinking title', () => {
+    expect(DEFAULT_SCHEDULE_TYPOGRAPHY.maxWidthPct).toBe(96);
+    expect(DEFAULT_SCHEDULE_TYPOGRAPHY.safeAreaPaddingPct).toBe(3.5);
+    expect(
+      computeRosterLongestChars([
+        { role: "DOA SYAFA'AT", person: 'SILITONGA' },
+        { role: 'MULTIMEDIA', person: 'MORGAN MANALU' },
+      ])
+    ).toBe(12 + 13 + 3);
+
+    const hugeBody = computeIndependentScheduleFontSizes({
+      typography: {
+        ...DEFAULT_SCHEDULE_TYPOGRAPHY,
+        bodyFontSize: 220,
+        titleFontSize: 82,
+        subtitleFontSize: 36,
+        maxWidthPct: 96,
+      },
+      designWidth: 1920,
+      designHeight: 1080,
+      safePadPct: 3.5,
+      bottomPadPct: 3.5,
+      textScale: 1,
+      titleText: 'COUNTDOWN IBADAH RAYA',
+      subtitleText: '',
+      bodyLongestChars: 28,
+      isRoster: true,
+      rowOrLineCount: 8,
+    });
+    expect(hugeBody.actualTitleDesignPx).toBe(82);
+    expect(hugeBody.bodyClamped).toBe(true);
+    expect(hugeBody.actualBodyDesignPx).toBeGreaterThanOrEqual(72);
+    expect(hugeBody.actualBodyDesignPx).toBeLessThanOrEqual(92);
   });
 });

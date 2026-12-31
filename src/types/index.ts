@@ -265,9 +265,18 @@ export interface TypographyConfig {
   /** Maximum horizontal text container width as percentage of Live Output safe width (50-100) */
   maxWidthPct?: number;
   autoFitScope?: 'stanza' | 'song' | 'slide';
-  /** Custom font size override (1920x1080 design px) for Schedule Title & Subtitle */
+  /** Custom font size override (1920x1080 design px) for Schedule Title, Subtitle & Body */
   titleFontSize?: number | null;
   subtitleFontSize?: number | null;
+  bodyFontSize?: number | null;
+  titleFontFamily?: string;
+  subtitleFontFamily?: string;
+  titleFontWeight?: number;
+  subtitleFontWeight?: number;
+  scheduleRowGapPx?: number | null;
+  scheduleHeaderGapPx?: number | null;
+  scheduleRoleColor?: string;
+  scheduleOffsetY?: number | null;
   titleColor?: string;
   subtitleColor?: string;
   titleUppercase?: boolean;

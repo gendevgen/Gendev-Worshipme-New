@@ -17,6 +17,8 @@ export const DEFAULT_SCHEDULE_TYPOGRAPHY: TypographyConfig = {
   textScalingMode: 'fixed',
   autoFitMode: 'fixed',
   autoFitScope: 'stanza',
+  maxWidthPct: 96,
+  safeAreaPaddingPct: 3.5,
   textColor: '#FFFFFF',
   titleColor: '#FEF08A',
   subtitleColor: '#F1F5F9',
@@ -28,7 +30,18 @@ export const DEFAULT_SCHEDULE_TYPOGRAPHY: TypographyConfig = {
   backgroundOverlayOpacity: 0.38,
   titleFontSize: null,
   subtitleFontSize: null,
+  bodyFontSize: null,
+  scheduleRowGapPx: null,
+  scheduleHeaderGapPx: null,
+  scheduleOffsetY: 0,
 };
+
+export function computeRosterLongestChars(rows: Array<{ role: string; person: string }>): number {
+  if (!rows || rows.length === 0) return 4;
+  const maxRoleLen = Math.max(4, ...rows.map((r) => r.role.trim().length));
+  const maxPersonLen = Math.max(4, ...rows.map((r) => r.person.trim().length));
+  return maxRoleLen + maxPersonLen + 3;
+}
 
 export interface IndependentScheduleFontSizes {
   titlePx: number;
@@ -37,12 +50,21 @@ export interface IndependentScheduleFontSizes {
   rawTitle: number;
   rawSubtitle: number;
   rawBody: number;
+  actualTitleDesignPx: number;
+  actualSubtitleDesignPx: number;
+  actualBodyDesignPx: number;
+  titleClamped: boolean;
+  subtitleClamped: boolean;
+  bodyClamped: boolean;
 }
 
 /**
  * Computes completely independent display pixel sizes for Schedule slides
  * (Judul, Sub Judul, Isi / Baris Petugas) so enlarging one element NEVER
  * shrinks the other elements through a shared clamp factor.
+ *
+ * When `bodyFontSize` is explicitly set (Canva-style editor), it is treated
+ * as the literal 1920x1080 design pixel size with no hidden row-count multiplier.
  */
 export function computeIndependentScheduleFontSizes(params: {
   typography: TypographyConfig;
@@ -75,9 +97,17 @@ export function computeIndependentScheduleFontSizes(params: {
     useTwoCols = false,
   } = params;
 
-  const resolvedWidthPct = Math.min(100, Math.max(50, typography.maxWidthPct ?? (isRoster ? 94 : 92)));
-  const availDesignW = designWidth * Math.max(0.5, 1 - (safePadPct * 2) / 100) * (resolvedWidthPct / 100);
-  const availDesignH = designHeight * Math.max(0.45, 1 - (safePadPct + bottomPadPct) / 100) * 0.94;
+  const resolvedWidthPct = Math.min(100, Math.max(40, typography.maxWidthPct ?? 96));
+  const boxPadSideDesign = (typography.textBackgroundOpacity ?? 0) > 0 ? 48 : 0;
+  const availDesignW = Math.max(
+    180,
+    designWidth * Math.max(0.5, 1 - (safePadPct * 2) / 100) * (resolvedWidthPct / 100) - boxPadSideDesign
+  );
+  const availDesignH = Math.max(
+    180,
+    designHeight * Math.max(0.45, 1 - (safePadPct + bottomPadPct) / 100) -
+      ((typography.textBackgroundOpacity ?? 0) > 0 ? 48 : 0)
+  );
 
   // Fixed, body-independent auto baselines so changing Isi never shifts Auto Judul or Auto Sub Judul
   const autoBaseTitle = isRoster
@@ -119,15 +149,18 @@ export function computeIndependentScheduleFontSizes(params: {
 
   const rawTitle =
     typeof typography.titleFontSize === 'number' && typography.titleFontSize > 0
-      ? Math.min(240, Math.max(24, typography.titleFontSize))
+      ? Math.min(240, Math.max(20, Math.round(typography.titleFontSize)))
       : autoBaseTitle;
 
   const rawSubtitle =
     typeof typography.subtitleFontSize === 'number' && typography.subtitleFontSize > 0
-      ? Math.min(140, Math.max(18, typography.subtitleFontSize))
+      ? Math.min(160, Math.max(14, Math.round(typography.subtitleFontSize)))
       : autoBaseSubtitle;
 
-  const rawBody = Math.min(220, Math.max(24, Math.round(baseBody * bodyBoost)));
+  const hasExactBody = typeof typography.bodyFontSize === 'number' && typography.bodyFontSize > 0;
+  const rawBody = hasExactBody
+    ? Math.min(220, Math.max(16, Math.round(typography.bodyFontSize as number)))
+    : Math.min(220, Math.max(24, Math.round(baseBody * bodyBoost)));
 
   // Per-element width safety clamp ONLY when a single element's own longest unbreakable word
   // exceeds container width — never couples title, subtitle, and body together!
@@ -145,10 +178,10 @@ export function computeIndependentScheduleFontSizes(params: {
       ? Math.min(1, availDesignW / Math.max(1, longestSubtitleWord * rawSubtitle * 0.56))
       : 1;
 
-  const colWidthLimit = useTwoCols ? availDesignW * 0.47 : availDesignW;
+  const colWidthLimit = useTwoCols ? availDesignW * 0.48 : availDesignW;
   const bodyWidthClamp =
     bodyLongestChars > 0
-      ? Math.min(1, colWidthLimit / Math.max(1, bodyLongestChars * rawBody * (isRoster ? 0.58 : 0.62)))
+      ? Math.min(1, colWidthLimit / Math.max(1, bodyLongestChars * rawBody * (isRoster ? 0.5 : 0.56)))
       : 1;
 
   // Height safety per element uses generous own-box allowance so enlarging one element never shrinks the others
@@ -156,15 +189,142 @@ export function computeIndependentScheduleFontSizes(params: {
   const finalTitleDesign = rawTitle * Math.min(titleWordClamp, Math.min(1, ownMaxH / Math.max(1, rawTitle * 1.15)));
   const finalSubtitleDesign =
     rawSubtitle * Math.min(subtitleWordClamp, Math.min(1, ownMaxH / Math.max(1, rawSubtitle * 1.25)));
-  const finalBodyDesign = rawBody * bodyWidthClamp;
+
+  // Independent vertical fit budget for roster/body rows using FIXED baseline header reserve
+  // so enlarging Judul NEVER shrinks Isi, and setting bodyFontSize huge (e.g. 220px) clamps ONLY body!
+  let bodyHeightClamp = 1;
+  if (isRoster && rowOrLineCount > 0) {
+    const visibleSlots = useTwoCols ? Math.ceil(rowOrLineCount / 2) : rowOrLineCount;
+    const baseRosterGap = rowOrLineCount <= 5 ? 20 : rowOrLineCount <= 8 ? 16 : rowOrLineCount <= 11 ? 12 : 9;
+    const rowGapDesign = typography.scheduleRowGapPx ?? baseRosterGap;
+    const headerGapDesign = titleText || subtitleText ? typography.scheduleHeaderGapPx ?? 28 : 0;
+    const titleH = titleText ? autoBaseTitle * 1.12 : 0;
+    const subH = subtitleText ? autoBaseSubtitle * 1.25 + 8 : 0;
+    const dividerH = (titleText || subtitleText) && typography.showTitleDivider !== false ? 16 : 0;
+    const headerReserve = titleH + subH + dividerH + headerGapDesign;
+    const bodyBudgetH = Math.max(120, availDesignH - headerReserve - Math.max(0, visibleSlots - 1) * rowGapDesign);
+    const lineMult = Math.max(1.08, typography.lineHeight || 1.22);
+    const maxBodyByHeight = bodyBudgetH / Math.max(1, visibleSlots * lineMult);
+    bodyHeightClamp = Math.min(1, maxBodyByHeight / Math.max(1, rawBody));
+  }
+
+  const finalBodyDesign = rawBody * Math.min(bodyWidthClamp, bodyHeightClamp);
 
   return {
     rawTitle,
     rawSubtitle,
     rawBody,
+    actualTitleDesignPx: Math.round(finalTitleDesign),
+    actualSubtitleDesignPx: Math.round(finalSubtitleDesign),
+    actualBodyDesignPx: Math.round(finalBodyDesign),
+    titleClamped: Math.round(finalTitleDesign) < rawTitle - 1,
+    subtitleClamped: Math.round(finalSubtitleDesign) < rawSubtitle - 1,
+    bodyClamped: Math.round(finalBodyDesign) < rawBody - 1,
     titlePx: Math.max(8, Math.round(finalTitleDesign * textScale)),
     subtitlePx: Math.max(6, Math.round(finalSubtitleDesign * textScale)),
     bodyPx: Math.max(6, Math.round(finalBodyDesign * textScale)),
+  };
+}
+
+export interface SmartSchedulePresetSizes {
+  titleFontSize: number;
+  subtitleFontSize: number;
+  bodyFontSize: number;
+  scheduleRowGapPx: number;
+  scheduleHeaderGapPx: number;
+}
+
+/**
+ * Computes balanced, readable 1920x1080 font sizes for Canva-style one-click presets
+ * ('compact' | 'balanced' | 'bold' | 'autofit') taking into account exact content count
+ * and longest line length so text never turns tiny or overflows the projector.
+ */
+export function computeSmartSchedulePresetSizes(params: {
+  preset: 'compact' | 'balanced' | 'bold' | 'autofit';
+  isRoster: boolean;
+  isHeroTitleOnly: boolean;
+  titleText: string;
+  subtitleText: string;
+  rowOrLineCount: number;
+  bodyLongestChars: number;
+  maxWidthPct?: number;
+}): SmartSchedulePresetSizes {
+  const {
+    preset,
+    isRoster,
+    isHeroTitleOnly,
+    titleText,
+    subtitleText,
+    rowOrLineCount,
+    bodyLongestChars,
+    maxWidthPct = 96,
+  } = params;
+
+  const availW = 1920 * 0.93 * (Math.min(100, Math.max(40, maxWidthPct)) / 100);
+  const availH = 1080 * 0.91;
+
+  const scaleFactor =
+    preset === 'compact' ? 0.78 : preset === 'bold' ? 1.18 : preset === 'autofit' ? 1.0 : 1.0;
+
+  // Estimate body capacity safely within height & width
+  const count = Math.max(1, rowOrLineCount);
+  const useTwoCols = isRoster && count >= 11;
+  const visibleRows = useTwoCols ? Math.ceil(count / 2) : count;
+
+  const hasTitle = titleText.trim().length > 0;
+  const hasSubtitle = subtitleText.trim().length > 0;
+
+  let baseTitle = isHeroTitleOnly ? 126 : isRoster ? 86 : 90;
+  if (titleText.length > 26) baseTitle -= 14;
+  if (titleText.length > 40) baseTitle -= 12;
+
+  let baseSubtitle = isHeroTitleOnly ? 48 : 38;
+  if (subtitleText.length > 44) baseSubtitle -= 6;
+
+  // Solve ideal body size from remaining vertical budget
+  const headerReserve =
+    (hasTitle ? baseTitle * 1.18 : 0) +
+    (hasSubtitle ? baseSubtitle * 1.35 + 10 : 0) +
+    (hasTitle || hasSubtitle ? 36 : 0);
+  const remainingH = Math.max(260, availH - headerReserve);
+  const lineMult = isRoster ? 1.4 : 1.52;
+  const heightSolvedBody = remainingH / Math.max(1, visibleRows * lineMult);
+
+  const effectiveColsW = useTwoCols ? availW * 0.48 : availW;
+  const charFactor = isRoster ? 0.5 : 0.48;
+  const widthSolvedBody =
+    bodyLongestChars > 0 ? effectiveColsW / Math.max(1, bodyLongestChars * charFactor) : 110;
+
+  const optimalBody = Math.min(isHeroTitleOnly ? 80 : 120, Math.max(28, Math.min(heightSolvedBody, widthSolvedBody)));
+
+  if (preset === 'autofit') {
+    const titleFitW =
+      titleText.length > 0 ? availW / Math.max(1, titleText.length * 0.58) : baseTitle;
+    const fitTitle = Math.round(Math.min(180, Math.max(46, Math.min(baseTitle * 1.24, titleFitW))));
+    const fitSub = Math.round(Math.min(82, Math.max(26, baseSubtitle * 1.08)));
+    const fitBody = Math.round(Math.min(138, Math.max(28, optimalBody * 1.04)));
+    return {
+      titleFontSize: fitTitle,
+      subtitleFontSize: fitSub,
+      bodyFontSize: fitBody,
+      scheduleRowGapPx: Math.round(Math.max(8, Math.min(26, visibleRows <= 5 ? 22 : visibleRows <= 8 ? 14 : 10))),
+      scheduleHeaderGapPx: isHeroTitleOnly ? 0 : 26,
+    };
+  }
+
+  return {
+    titleFontSize: Math.round(Math.min(220, Math.max(36, baseTitle * scaleFactor))),
+    subtitleFontSize: Math.round(Math.min(120, Math.max(20, baseSubtitle * scaleFactor))),
+    bodyFontSize: Math.round(Math.min(200, Math.max(24, optimalBody * scaleFactor))),
+    scheduleRowGapPx:
+      preset === 'compact'
+        ? Math.max(6, isRoster ? 10 : 10)
+        : preset === 'bold'
+        ? Math.min(34, isRoster ? 20 : 22)
+        : isRoster
+        ? 14
+        : 16,
+    scheduleHeaderGapPx: preset === 'compact' ? 16 : preset === 'bold' ? 32 : 24,
   };
 }
 

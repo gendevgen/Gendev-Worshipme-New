@@ -35,6 +35,7 @@ import {
 } from '@/src/utils/worshipThemes';
 import {
   computeIndependentScheduleFontSizes,
+  computeRosterLongestChars,
   isStructuredScheduleSlide,
   looksLikeRosterSlide,
   parseRosterContent,
@@ -2191,6 +2192,14 @@ export const SlideCanvas = React.memo(function SlideCanvas({
     typography.maxFontSize,
     typography.titleFontSize ?? '',
     typography.subtitleFontSize ?? '',
+    typography.bodyFontSize ?? '',
+    typography.titleFontFamily || '',
+    typography.subtitleFontFamily || '',
+    typography.titleFontWeight ?? '',
+    typography.subtitleFontWeight ?? '',
+    typography.scheduleRowGapPx ?? '',
+    typography.scheduleHeaderGapPx ?? '',
+    typography.scheduleOffsetY ?? '',
     typography.textScalingMode || '',
     typography.autoFitMode || '',
     typography.textEffect || '',
@@ -2251,20 +2260,20 @@ export const SlideCanvas = React.memo(function SlideCanvas({
       innerEl.offsetHeight,
       frameEl ? Math.max(frameEl.scrollHeight, frameEl.offsetHeight) : 0
     );
-    const frameWOverflow = frameEl ? frameEl.scrollWidth > frameEl.clientWidth + 2 : false;
-    const safeWOverflow = safeEl.scrollWidth > safeEl.clientWidth + 2;
-    const safeHOverflow = safeEl.scrollHeight > safeEl.clientHeight + 2;
+    const frameWOverflow = frameEl ? frameEl.scrollWidth > frameEl.clientWidth + 4 : false;
+    const safeWOverflow = safeEl.scrollWidth > safeEl.clientWidth + 4;
+    const safeHOverflow = safeEl.scrollHeight > safeEl.clientHeight + 4;
 
     if (
-      (usedW > availW + 2 || usedH > availH + 2 || frameWOverflow || safeWOverflow || safeHOverflow) &&
+      (usedW > availW + 4 || usedH > availH + 4 || frameWOverflow || safeWOverflow || safeHOverflow) &&
       domFitPassesRef.current < 7
     ) {
-      const ratioW = usedW > availW + 2 ? availW / usedW : 1;
-      const ratioH = usedH > availH + 2 ? availH / usedH : 1;
+      const ratioW = usedW > availW + 4 ? availW / usedW : 1;
+      const ratioH = usedH > availH + 4 ? availH / usedH : 1;
       const safeRatioW = safeWOverflow ? safeEl.clientWidth / Math.max(1, safeEl.scrollWidth) : 1;
       const safeRatioH = safeHOverflow ? safeEl.clientHeight / Math.max(1, safeEl.scrollHeight) : 1;
       const frameRatioW =
-        frameEl && frameEl.scrollWidth > frameEl.clientWidth + 2
+        frameEl && frameEl.scrollWidth > frameEl.clientWidth + 4
           ? frameEl.clientWidth / Math.max(1, frameEl.scrollWidth)
           : 1;
       const worstRatio = Math.min(ratioW, ratioH, safeRatioW, safeRatioH, frameRatioW);
@@ -2625,8 +2634,11 @@ export const SlideCanvas = React.memo(function SlideCanvas({
         })()
       ) : !isClearScreen && slide ? (
         (() => {
+          const isScheduleLayout = isRosterSlide || isPrayerOrStructuredSlide;
           const activeSafePadPct = isScriptureSlide
             ? Math.min(24, Math.max(1, Number(resolvedBibleTyp.safeAreaPaddingPct ?? 5)))
+            : isScheduleLayout
+            ? Math.min(16, Math.max(1, Number(typography.safeAreaPaddingPct ?? 3.5)))
             : Math.min(24, Math.max(1, Number(safePadPct ?? 4)));
           const activeBottomPadPct =
             alertVisible && alertMessage.trim() ? Math.max(activeSafePadPct, 15) : activeSafePadPct;
@@ -2668,17 +2680,16 @@ export const SlideCanvas = React.memo(function SlideCanvas({
               const rowCount = Math.max(1, parsedRoster.rows.length);
               const useTwoCols = rowCount >= 11;
               const visibleRowSlots = useTwoCols ? Math.ceil(rowCount / 2) : rowCount;
-              const maxRoleLen = Math.max(4, ...parsedRoster.rows.map((r) => r.role.length));
-              const maxPersonLen = Math.max(4, ...parsedRoster.rows.map((r) => r.person.length));
-              const longestRowChars = maxRoleLen + maxPersonLen + 3;
+              const longestRowChars = computeRosterLongestChars(parsedRoster.rows);
 
-              const resolvedWidthPct = Math.min(100, Math.max(50, typography.maxWidthPct ?? 94));
-              const bottomPadPct = alertVisible && alertMessage.trim() ? Math.max(safePadPct, 15) : safePadPct;
+              const resolvedWidthPct = Math.min(100, Math.max(40, typography.maxWidthPct ?? 96));
+              const scheduleSafePad = Math.min(16, Math.max(1, Number(typography.safeAreaPaddingPct ?? 3.5)));
+              const bottomPadPct = alertVisible && alertMessage.trim() ? Math.max(scheduleSafePad, 15) : scheduleSafePad;
               const indep = computeIndependentScheduleFontSizes({
                 typography,
                 designWidth: designDims.width,
                 designHeight: designDims.height,
-                safePadPct,
+                safePadPct: scheduleSafePad,
                 bottomPadPct,
                 textScale,
                 titleText: rosterTitle || '',
@@ -2692,9 +2703,14 @@ export const SlideCanvas = React.memo(function SlideCanvas({
               const subtitlePx = indep.subtitlePx;
               const rowPx = indep.bodyPx;
               const clampFactor = 1;
+              const baseRosterGap = rowCount <= 5 ? 20 : rowCount <= 8 ? 16 : rowCount <= 11 ? 12 : 9;
               const rowGapPx = Math.max(
                 2,
-                Math.round((rowCount <= 5 ? 20 : rowCount <= 8 ? 16 : rowCount <= 11 ? 12 : 9) * textScale)
+                Math.round((typography.scheduleRowGapPx ?? baseRosterGap) * textScale)
+              );
+              const headerGapPx = Math.max(
+                2,
+                Math.round((typography.scheduleHeaderGapPx ?? 28) * clampFactor * textScale)
               );
               const colGapPx = Math.max(4, Math.round(24 * textScale));
               const resolvedTitleColor =
@@ -2703,6 +2719,12 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                   ? typography.textColor
                   : '#FEF08A');
               const resolvedSubtitleColor = typography.subtitleColor || 'rgba(241, 245, 249, 0.9)';
+              const resolvedRoleColor = typography.scheduleRoleColor || '#FDE68A';
+              const resolvedTitleFont = typography.titleFontFamily || typography.fontFamily;
+              const resolvedSubtitleFont = typography.subtitleFontFamily || typography.fontFamily;
+              const resolvedTitleWeight = typography.titleFontWeight ?? 800;
+              const resolvedSubtitleWeight = typography.subtitleFontWeight ?? 500;
+              const offsetYPx = Math.round((typography.scheduleOffsetY ?? 0) * textScale);
               const rosterHeaderAlign =
                 textAlign === 'left'
                   ? 'items-start text-left'
@@ -2719,6 +2741,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                     width: `${resolvedWidthPct}%`,
                     marginLeft: textAlign === 'left' ? 0 : 'auto',
                     marginRight: textAlign === 'right' ? 0 : 'auto',
+                    transform: offsetYPx !== 0 ? `translateY(${offsetYPx}px)` : undefined,
                     animationDuration: `${animDurationMs}ms`,
                     backgroundColor:
                       typography.textBackgroundOpacity > 0
@@ -2726,7 +2749,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                         : 'transparent',
                     padding:
                       typography.textBackgroundOpacity > 0
-                        ? `${Math.max(6, Math.round(28 * textScale))}px ${Math.max(8, Math.round(40 * textScale))}px`
+                        ? `${Math.max(6, Math.round(22 * textScale))}px ${Math.max(8, Math.round(24 * textScale))}px`
                         : undefined,
                     borderRadius:
                       typography.textBackgroundOpacity > 0 ? `${Math.max(4, Math.round(22 * textScale))}px` : undefined,
@@ -2735,15 +2758,17 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                   {(rosterTitle || rosterSubtitle) && (
                     <div
                       className={`w-full max-w-full flex flex-col ${rosterHeaderAlign}`}
-                      style={{ marginBottom: `${Math.max(4, Math.round(28 * clampFactor * textScale))}px` }}
+                      style={{ marginBottom: `${headerGapPx}px` }}
                     >
                       {rosterTitle && (
                         <h2
-                          className={`font-display font-extrabold leading-[1.12] max-w-full break-words ${
+                          data-schedule-layer="title"
+                          className={`font-display leading-[1.12] max-w-full break-words ${
                             typography.titleUppercase === false ? '' : 'uppercase'
                           }`}
                           style={{
-                            fontFamily: resolveFontStack(typography.fontFamily),
+                            fontFamily: resolveFontStack(resolvedTitleFont),
+                            fontWeight: resolvedTitleWeight,
                             fontSize: `${titlePx}px`,
                             letterSpacing: typography.titleUppercase === false ? '0.01em' : '0.04em',
                             color: resolvedTitleColor,
@@ -2757,10 +2782,12 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                       )}
                       {rosterSubtitle && (
                         <p
-                          className="font-medium leading-[1.25] max-w-full break-words"
+                          data-schedule-layer="subtitle"
+                          className="leading-[1.25] max-w-full break-words"
                           style={{
                             marginTop: `${Math.max(2, Math.round(8 * clampFactor * textScale))}px`,
-                            fontFamily: resolveFontStack(typography.fontFamily),
+                            fontFamily: resolveFontStack(resolvedSubtitleFont),
+                            fontWeight: resolvedSubtitleWeight,
                             fontSize: `${subtitlePx}px`,
                             color: resolvedSubtitleColor,
                             letterSpacing: '0.02em',
@@ -2786,8 +2813,9 @@ export const SlideCanvas = React.memo(function SlideCanvas({
 
                   {useTwoCols ? (
                     <div
-                      className="grid grid-cols-2 w-full max-w-[94%] mx-auto min-w-0"
-                      style={{ columnGap: `${Math.max(6, Math.round(48 * clampFactor * textScale))}px`, rowGap: `${rowGapPx}px` }}
+                      data-schedule-layer="body"
+                      className="grid grid-cols-2 w-full max-w-full mx-auto min-w-0"
+                      style={{ columnGap: `${Math.max(6, Math.round(40 * clampFactor * textScale))}px`, rowGap: `${rowGapPx}px` }}
                     >
                       {parsedRoster.rows.map((r, idx) => (
                         <div
@@ -2796,29 +2824,32 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                           style={{
                             gridTemplateColumns: 'minmax(0, 44%) auto minmax(0, 56%)',
                             columnGap: `${Math.max(2, Math.round(14 * clampFactor * textScale))}px`,
-                            fontFamily: `"${typography.fontFamily}", "Plus Jakarta Sans", sans-serif`,
+                            fontFamily: resolveFontStack(typography.fontFamily),
                             fontSize: `${rowPx}px`,
-                            lineHeight: 1.2,
+                            lineHeight: typography.lineHeight || 1.2,
                             textShadow: textShadowStyle,
                             ...hdFontCrispCss,
                           }}
                         >
-                          <span className="font-bold text-amber-200 tracking-wide break-words min-w-0">{r.role}</span>
-                          <span className="font-bold text-amber-300/90">:</span>
-                          <span className="font-extrabold text-white tracking-wide break-words min-w-0">{r.person}</span>
+                          <span className="font-bold tracking-wide break-words min-w-0" style={{ color: resolvedRoleColor }}>{r.role}</span>
+                          <span className="font-bold opacity-90" style={{ color: resolvedRoleColor }}>:</span>
+                          <span className="tracking-wide break-words min-w-0" style={{ color: typography.textColor, fontWeight: Math.max(typography.fontWeight, 600) }}>{r.person}</span>
                         </div>
                       ))}
                     </div>
                   ) : (
                     <div
-                      className="inline-grid w-auto max-w-[92%] mx-auto text-left min-w-0"
+                      data-schedule-layer="body"
+                      className={`inline-grid w-auto max-w-full text-left min-w-0 ${
+                        textAlign === 'left' ? 'mr-auto' : textAlign === 'right' ? 'ml-auto' : 'mx-auto'
+                      }`}
                       style={{
                         gridTemplateColumns: 'minmax(0, max-content) auto minmax(0, 1fr)',
                         columnGap: `${colGapPx}px`,
                         rowGap: `${rowGapPx}px`,
-                        fontFamily: `"${typography.fontFamily}", "Plus Jakarta Sans", sans-serif`,
+                        fontFamily: resolveFontStack(typography.fontFamily),
                         fontSize: `${rowPx}px`,
-                        lineHeight: 1.22,
+                        lineHeight: typography.lineHeight || 1.22,
                         textShadow: textShadowStyle,
                         ...textStrokeExtras,
                         ...hdFontCrispCss,
@@ -2826,11 +2857,11 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                     >
                       {parsedRoster.rows.map((r, idx) => (
                         <React.Fragment key={idx}>
-                          <span className="font-bold text-amber-200 tracking-[0.03em] break-words min-w-0">
+                          <span className="font-bold tracking-[0.03em] break-words min-w-0" style={{ color: resolvedRoleColor }}>
                             {r.role}
                           </span>
-                          <span className="font-bold text-amber-300/95">:</span>
-                          <span className="font-extrabold text-white tracking-[0.02em] break-words min-w-0">
+                          <span className="font-bold opacity-95" style={{ color: resolvedRoleColor }}>:</span>
+                          <span className="tracking-[0.02em] break-words min-w-0" style={{ color: typography.textColor, fontWeight: Math.max(typography.fontWeight, 600) }}>
                             {r.person}
                           </span>
                         </React.Fragment>
@@ -2840,7 +2871,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
 
                   {parsedRoster.extraLines.length > 0 && (
                     <div
-                      className="text-center max-w-[88%] min-w-0"
+                      className="text-center max-w-full min-w-0"
                       style={{ marginTop: `${Math.max(3, Math.round(24 * clampFactor * textScale))}px` }}
                     >
                       {parsedRoster.extraLines.map((ln, idx) => (
@@ -2890,8 +2921,9 @@ export const SlideCanvas = React.memo(function SlideCanvas({
               const isNumberedOrBulleted = bodyLines.some((l) => /^\d+[.)]|^[•\-*]/.test(l));
               const lineCount = Math.max(1, bodyLines.length);
 
-              const resolvedWidthPct = Math.min(100, Math.max(50, typography.maxWidthPct ?? 92));
-              const bottomPadPct = alertVisible && alertMessage.trim() ? Math.max(safePadPct, 15) : safePadPct;
+              const resolvedWidthPct = Math.min(100, Math.max(40, typography.maxWidthPct ?? 96));
+              const scheduleSafePad = Math.min(16, Math.max(1, Number(typography.safeAreaPaddingPct ?? 3.5)));
+              const bottomPadPct = alertVisible && alertMessage.trim() ? Math.max(scheduleSafePad, 15) : scheduleSafePad;
               const longestBodyWordChars = bodyLines.reduce((maxLen, ln) => {
                 const maxWord = ln.split(/\s+/).reduce((m, w) => Math.max(m, w.length), 0);
                 return Math.max(maxLen, maxWord);
@@ -2900,7 +2932,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                 typography,
                 designWidth: designDims.width,
                 designHeight: designDims.height,
-                safePadPct,
+                safePadPct: scheduleSafePad,
                 bottomPadPct,
                 textScale,
                 titleText: heading,
@@ -2914,6 +2946,19 @@ export const SlideCanvas = React.memo(function SlideCanvas({
               const subtitlePx = indep.subtitlePx;
               const bodyPx = indep.bodyPx;
               const clampFactor = 1;
+              const headerGapPx = Math.max(
+                2,
+                Math.round((typography.scheduleHeaderGapPx ?? 24) * clampFactor * textScale)
+              );
+              const bodyRowGapPx = Math.max(
+                2,
+                Math.round((typography.scheduleRowGapPx ?? 16) * clampFactor * textScale)
+              );
+              const resolvedTitleFont = typography.titleFontFamily || typography.fontFamily;
+              const resolvedSubtitleFont = typography.subtitleFontFamily || typography.fontFamily;
+              const resolvedTitleWeight = typography.titleFontWeight ?? 800;
+              const resolvedSubtitleWeight = typography.subtitleFontWeight ?? 500;
+              const offsetYPx = Math.round((typography.scheduleOffsetY ?? 0) * textScale);
 
               const resolvedTitleColor =
                 typography.titleColor ||
@@ -2941,6 +2986,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                     width: `${resolvedWidthPct}%`,
                     marginLeft: textAlign === 'left' ? 0 : 'auto',
                     marginRight: textAlign === 'right' ? 0 : 'auto',
+                    transform: offsetYPx !== 0 ? `translateY(${offsetYPx}px)` : undefined,
                     animationDuration: `${animDurationMs}ms`,
                     backgroundColor:
                       typography.textBackgroundOpacity > 0
@@ -2958,17 +3004,18 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                     <div
                       className={`w-full max-w-full flex flex-col ${alignItemsClass}`}
                       style={{
-                        marginBottom:
-                          bodyLines.length > 0 ? `${Math.max(4, Math.round(24 * clampFactor * textScale))}px` : 0,
+                        marginBottom: bodyLines.length > 0 ? `${headerGapPx}px` : 0,
                       }}
                     >
                       {heading && (
                         <h2
-                          className={`font-display font-extrabold leading-[1.14] max-w-full break-words ${
+                          data-schedule-layer="title"
+                          className={`font-display leading-[1.14] max-w-full break-words ${
                             typography.titleUppercase === false ? '' : 'uppercase'
                           }`}
                           style={{
-                            fontFamily: resolveFontStack(typography.fontFamily),
+                            fontFamily: resolveFontStack(resolvedTitleFont),
+                            fontWeight: resolvedTitleWeight,
                             fontSize: `${headingPx}px`,
                             letterSpacing: typography.titleUppercase === false ? '0.01em' : '0.03em',
                             color: resolvedTitleColor,
@@ -2982,10 +3029,12 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                       )}
                       {explicitSubtitle && (
                         <p
-                          className="font-medium leading-[1.28] max-w-full break-words"
+                          data-schedule-layer="subtitle"
+                          className="leading-[1.28] max-w-full break-words"
                           style={{
                             marginTop: `${Math.max(2, Math.round((isHeroTitleOnly ? 16 : 10) * clampFactor * textScale))}px`,
-                            fontFamily: resolveFontStack(typography.fontFamily),
+                            fontFamily: resolveFontStack(resolvedSubtitleFont),
+                            fontWeight: resolvedSubtitleWeight,
                             fontSize: `${subtitlePx}px`,
                             color: resolvedSubtitleColor,
                             letterSpacing: '0.015em',
@@ -3011,8 +3060,9 @@ export const SlideCanvas = React.memo(function SlideCanvas({
 
                   {bodyLines.length > 0 && (
                     <div
+                      data-schedule-layer="body"
                       className={`w-full max-w-full min-w-0 flex flex-col ${bodyAlignClass}`}
-                      style={{ rowGap: `${Math.max(2, Math.round(16 * clampFactor * textScale))}px` }}
+                      style={{ rowGap: `${bodyRowGapPx}px` }}
                     >
                       {bodyLines.map((ln, idx) => (
                         <p
@@ -3020,7 +3070,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                           className="leading-[1.28] whitespace-pre-wrap break-words max-w-full min-w-0"
                           style={{
                             fontFamily: resolveFontStack(typography.fontFamily),
-                            fontWeight: Math.max(typography.fontWeight, 600),
+                            fontWeight: Math.max(typography.fontWeight, 500),
                             fontSize: `${bodyPx}px`,
                             lineHeight: typography.lineHeight || 1.28,
                             color: typography.textColor,
