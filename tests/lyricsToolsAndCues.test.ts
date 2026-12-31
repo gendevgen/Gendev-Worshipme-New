@@ -183,7 +183,7 @@ Terpujilah nama Tuhan selamanya`;
 
 describe('Theme Style Diversity & Zero-Glow Animations', () => {
   it('ensures built-in Tema 11-18 use distinct glow-free animations, effects, and >=520ms duration', () => {
-    const newThemes = BUILT_IN_WORSHIP_THEMES.slice(-8);
+    const newThemes = BUILT_IN_WORSHIP_THEMES.filter((t) => t.id.startsWith('theme-modern-'));
     expect(newThemes).toHaveLength(8);
 
     const presets = new Set(newThemes.map((t) => t.motionPreset));

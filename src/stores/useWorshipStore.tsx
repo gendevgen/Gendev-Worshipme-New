@@ -26,6 +26,7 @@ import {
   mergeWithBuiltInBibleThemes,
   mergeWithBuiltInThemes,
 } from '@/src/utils/worshipThemes';
+import { enforceVipTypography } from '@/src/utils/vipPosterEngine';
 import {
   getDefaultBackgroundForScheduleKind,
   isIndependentScheduleType,
@@ -131,7 +132,7 @@ export function normalizeStableTypography(typ: TypographyConfig): TypographyConf
       : 'fit_stanza');
 
   if (mode === 'fill' || autoFitMode === 'fit_screen') {
-    return {
+    return enforceVipTypography({
       ...typ,
       textScalingMode: 'fill',
       autoFitMode: typ.autoFitMode || 'fit_screen',
@@ -145,7 +146,7 @@ export function normalizeStableTypography(typ: TypographyConfig): TypographyConf
       lineHeight,
       safeAreaPaddingPct,
       ...(maxWidthPct !== undefined ? { maxWidthPct } : {}),
-    };
+    });
   }
 
   const defaultScope =
@@ -157,7 +158,7 @@ export function normalizeStableTypography(typ: TypographyConfig): TypographyConf
       ? typ.autoFitScope
       : 'slide';
 
-  return {
+  return enforceVipTypography({
     ...typ,
     textScalingMode: mode,
     autoFitMode,
@@ -170,7 +171,7 @@ export function normalizeStableTypography(typ: TypographyConfig): TypographyConf
     lineHeight,
     safeAreaPaddingPct,
     ...(maxWidthPct !== undefined ? { maxWidthPct } : {}),
-  };
+  });
 }
 
 export function loadPersistedTypography(): TypographyConfig {

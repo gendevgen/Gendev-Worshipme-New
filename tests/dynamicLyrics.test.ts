@@ -875,6 +875,46 @@ Sebab kasih setia-Mu besar sampai ke langit dan kebenaran-Mu sampai ke awan-awan
     expect(progHigh.fontSize).toBeLessThan(220);
     expect(progHigh.fontSize).toBeGreaterThanOrEqual(DEFAULT_TYPOGRAPHY.minFontSize);
   });
+
+  it('computes safe non-overflowing layouts across all 16 new signature HD lyric effects on 1080p and 768p', () => {
+    const newEffects = [
+      'ribbon_brush_banner',
+      'swiss_diagonal_slanted',
+      'cathedral_didone_crest',
+      'concert_3d_extrude',
+      'minimalis_elegan_horizon',
+      'geometric_slash_slanted',
+      'script_frame_gold',
+      'bold_impact_split_band',
+      'classic_serif_cross',
+      'orbit_swoosh_clean',
+      'worship_crown_banner',
+      'circle_crest_modern',
+      'elegant_script_diamond',
+      'grunge_brush_double',
+      'futuristic_clean_horizon',
+      'nature_dual_script',
+    ] as const;
+
+    for (const textEffect of newEffects) {
+      const typ = {
+        ...DEFAULT_TYPOGRAPHY,
+        textEffect,
+        maxFontSize: 92,
+        minFontSize: 46,
+        manualFontSize: 88,
+        lockFontSize: true,
+      };
+      const res1080 = computeDynamicLayout('Yesus Kristus\nSumber Harapanku', typ, 1920, 1080);
+      const res768 = computeDynamicLayout('Yesus Kristus\nSumber Harapanku', typ, 1366, 768);
+      const resProg = computeTwoLineGroupLayout('Pujilah Tuhan', 'Dengan Segenap Hati', typ, 1920, 1080);
+
+      expect(res1080.overflowsMinFont).toBe(false);
+      expect(res768.overflowsMinFont).toBe(false);
+      expect(resProg.overflowsMinFont).toBe(false);
+      expect(res1080.fontSize).toBeGreaterThanOrEqual(46);
+    }
+  });
 });
 
 

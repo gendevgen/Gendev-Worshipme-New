@@ -56,6 +56,8 @@ import {
   type MediaAudioHost,
 } from '@/src/utils/mediaSyncChannel';
 import { buildYouTubeEmbedUrl, extractYouTubeVideoId, sendYouTubePlayerCommand } from '@/src/utils/youtube';
+import { VipPosterStage } from '@/src/components/VipPosterStage';
+import { isVipTextEffect } from '@/src/utils/vipPosterEngine';
 
 /**
  * Lightweight same-window video mirror canvas for the Console Live Output mini-monitor.
@@ -2194,6 +2196,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
     typography.textScalingMode || '',
     typography.autoFitMode || '',
     typography.textEffect || '',
+    typography.vipCustom ? JSON.stringify(typography.vipCustom) : '',
     typography.motionLyricStyle || '',
     typography.displayMode,
     typography.textAlign || '',
@@ -3040,6 +3043,29 @@ export const SlideCanvas = React.memo(function SlideCanvas({
             })()
           ) : (() => {
             const effect = typography.textEffect || 'none';
+            if (!isScriptureSlide && isVipTextEffect(effect)) {
+              const vipLineText =
+                (slide.lines?.[0] && slide.lines[0].trim()) ||
+                displayText.split('\n')[0]?.trim() ||
+                displayText;
+              return (
+                <div
+                  key={`vip-${slide.id}-${vipLineText}-${effect}-${typography.textAnimation || typography.transition || 'none'}-${animDurationMs}-${animationNonce}`}
+                  data-text-frame="true"
+                  className="w-full max-w-full min-w-0 flex flex-col items-center justify-center"
+                >
+                  <VipPosterStage
+                    effect={effect}
+                    text={vipLineText}
+                    typography={typography}
+                    textScale={textScale}
+                    animClass={transitionClass}
+                    animDurationMs={animDurationMs}
+                    animDelayMs={animDelayMs}
+                  />
+                </div>
+              );
+            }
             const accentHex = typography.accentColor || '#F43F5E';
             const isDarkInk = isHexDarkColor(typography.textColor);
             const isPureWhiteHeroEffect =

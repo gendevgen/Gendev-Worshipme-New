@@ -94,6 +94,16 @@ import {
   exportThemeToJson,
   parseImportedThemesJson,
 } from '@/src/utils/themePortability';
+import { VipThemeSpecificEditor } from '@/src/components/VipThemeSpecificEditor';
+import {
+  enforceVipTypography,
+  getResolvedVipCustom,
+  getVipSamplePhrase,
+  getVipStudioMeta,
+  isVipTextEffect,
+  isVipWorshipTheme,
+  type VipPosterEffectId,
+} from '@/src/utils/vipPosterEngine';
 
 interface ThemeEditorModalProps {
   open: boolean;
@@ -106,9 +116,17 @@ interface ThemeEditorModalProps {
   onOpenAiThemeStudio?: () => void;
 }
 
-type EditorTabId = 'background' | 'typography' | 'layout' | 'motion' | 'advanced';
+type EditorTabId =
+  | 'vip_studio'
+  | 'background'
+  | 'vip_color'
+  | 'typography'
+  | 'layout'
+  | 'motion'
+  | 'advanced';
 
 const SOLID_SWATCHES = ['#090D1F', '#140B1A', '#071724', '#160B09', '#0B1A14', '#111827', '#000000'];
+const VIP_COLOR_SWATCHES = ['#FFFFFF', '#FACC15', '#FDE047', '#38BDF8', '#F43F5E', '#34D399', '#F59E0B', '#0F172A'];
 const QUICK_FONT_SIZES = [56, 76, 96, 120, 156, 210];
 const PREVIEW_RESOLUTIONS = [
   { id: 'auto', label: 'Otomatis (16:9 / Layar Proyektor)' },
@@ -158,7 +176,8 @@ export function ThemeEditorModal({
 }: ThemeEditorModalProps) {
   const { settings } = useWorshipStore();
   const isEditing = Boolean(initialTheme);
-  const [activeTab, setActiveTab] = useState<EditorTabId>('background');
+  const initialIsVip = Boolean(initialTheme && isVipWorshipTheme(initialTheme));
+  const [activeTab, setActiveTab] = useState<EditorTabId>(initialIsVip ? 'vip_studio' : 'background');
   const [isFullscreenModal, setIsFullscreenModal] = useState(false);
 
   // Theme identity
@@ -206,7 +225,7 @@ export function ThemeEditorModal({
       textAnimationSpeedMs: 560,
       ...(initialTheme?.typography || {}),
     };
-    return base;
+    return enforceVipTypography(base);
   });
 
   // Preview controls
@@ -215,7 +234,9 @@ export function ThemeEditorModal({
   );
   const [motionPaused, setMotionPaused] = useState(false);
   const [animNonce, setAnimNonce] = useState(0);
-  const [sampleLyrics, setSampleLyrics] = useState(DEFAULT_SAMPLE_LYRICS);
+  const [sampleLyrics, setSampleLyrics] = useState(() =>
+    initialIsVip ? getVipSamplePhrase(initialTheme?.typography?.textEffect) : DEFAULT_SAMPLE_LYRICS
+  );
   const [previewSlideIdx, setPreviewSlideIdx] = useState(0);
   const [fontSearch, setFontSearch] = useState('');
   const [fontPickerOpen, setFontPickerOpen] = useState(false);
@@ -232,6 +253,28 @@ export function ThemeEditorModal({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
+
+  const isVipTheme = useMemo(
+    () => Boolean((initialTheme && isVipWorshipTheme(initialTheme)) || isVipTextEffect(typography.textEffect)),
+    [initialTheme, typography.textEffect]
+  );
+  const vipEffect: VipPosterEffectId = isVipTextEffect(typography.textEffect)
+    ? typography.textEffect
+    : 'ribbon_brush_banner';
+  const vipMeta = useMemo(() => getVipStudioMeta(vipEffect), [vipEffect]);
+  const resolvedVipCustom = useMemo(
+    () => getResolvedVipCustom(vipEffect, typography),
+    [vipEffect, typography]
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    if (initialTheme && isVipWorshipTheme(initialTheme)) {
+      setActiveTab('vip_studio');
+      setSampleLyrics(getVipSamplePhrase(initialTheme.typography?.textEffect));
+      setPreviewSlideIdx(0);
+    }
+  }, [open, initialTheme]);
 
   const designDims = useMemo(() => resolveDesignResolution(previewResolution), [previewResolution]);
 
@@ -322,7 +365,7 @@ export function ThemeEditorModal({
   if (!open) return null;
 
   const updateTyp = (patch: Partial<TypographyConfig>) => {
-    setTypography((prev) => ({ ...prev, ...patch }));
+    setTypography((prev) => enforceVipTypography({ ...prev, ...patch }));
   };
 
   const updateMotionCfg = (patch: Partial<MotionEngineConfig>) => {
@@ -598,12 +641,12 @@ export function ThemeEditorModal({
       customMotionPalette: backgroundType === 'motion' && !isMotion2 ? customMotionPalette : undefined,
       backgroundUrl: backgroundType === 'image' || backgroundType === 'video' ? backgroundUrl : undefined,
       backgroundColor: backgroundType === 'color' ? backgroundColor : undefined,
-      typography: {
+      typography: enforceVipTypography({
         ...typography,
         textGlow: false,
         textGlowIntensity: 0,
         uppercaseLyrics: typography.textTransform === 'uppercase',
-      },
+      }),
       createdAt: !asNewCopy && initialTheme?.createdAt ? initialTheme.createdAt : now,
       updatedAt: now,
     };
@@ -654,13 +697,40 @@ export function ThemeEditorModal({
         setCustomMotionPalette(original.customMotionPalette);
         setBackgroundUrl(original.backgroundUrl || '');
         setBackgroundColor(original.backgroundColor || '#090D1F');
-        setTypography({ ...DEFAULT_TYPOGRAPHY, ...original.typography });
+        setBgSourceTab(
+          original.backgroundType === 'color'
+            ? 'color'
+            : original.backgroundType === 'image' || original.backgroundType === 'video'
+            ? 'media'
+            : 'motion2'
+        );
+        setTypography(enforceVipTypography({ ...DEFAULT_TYPOGRAPHY, ...original.typography }));
+        if (isVipWorshipTheme(original)) {
+          setSampleLyrics(getVipSamplePhrase(original.typography?.textEffect));
+        }
         if (onResetBuiltIn) {
           await onResetBuiltIn(original.id);
         }
         setStatusMsg('Tema bawaan berhasil direset ke pengaturan awal.');
         return;
       }
+    }
+    if (isVipTheme) {
+      setBackgroundType('color');
+      setBackgroundColor('#0F172A');
+      setBackgroundUrl('');
+      setBgSourceTab('color');
+      setTypography((prev) =>
+        enforceVipTypography({
+          ...prev,
+          fontFamily: vipMeta.defaults.heroFontFamily,
+          fontWeight: vipMeta.defaults.heroFontWeight,
+          vipCustom: { ...vipMeta.defaults },
+        })
+      );
+      setSampleLyrics(getVipSamplePhrase(vipEffect));
+      setStatusMsg(`${vipMeta.shortBadge} dikembalikan ke setelan visual awal.`);
+      return;
     }
     setBackgroundType('motion');
     setMotionPreset('prism_immersive');
@@ -722,13 +792,21 @@ export function ThemeEditorModal({
     }
   };
 
-  const tabs: Array<{ id: EditorTabId; label: string; icon: React.ReactNode }> = [
-    { id: 'background', label: 'Background', icon: <Sparkles className="h-3.5 w-3.5" /> },
-    { id: 'typography', label: 'Typography', icon: <TypeIcon className="h-3.5 w-3.5" /> },
-    { id: 'layout', label: 'Lyrics Layout', icon: <Layers className="h-3.5 w-3.5" /> },
-    { id: 'motion', label: 'Text Motion', icon: <Film className="h-3.5 w-3.5" /> },
-    { id: 'advanced', label: 'Advanced', icon: <Sliders className="h-3.5 w-3.5" /> },
-  ];
+  const tabs: Array<{ id: EditorTabId; label: string; icon: React.ReactNode }> = isVipTheme
+    ? [
+        { id: 'vip_studio', label: vipMeta.shortBadge, icon: <Sparkles className="h-3.5 w-3.5 text-amber-300" /> },
+        { id: 'background', label: 'Gambar / Video Latar', icon: <ImageIcon className="h-3.5 w-3.5" /> },
+        { id: 'vip_color', label: 'Warna VIP', icon: <Palette className="h-3.5 w-3.5" /> },
+      ]
+    : [
+        { id: 'background', label: 'Background', icon: <Sparkles className="h-3.5 w-3.5" /> },
+        { id: 'typography', label: 'Typography', icon: <TypeIcon className="h-3.5 w-3.5" /> },
+        { id: 'layout', label: 'Lyrics Layout', icon: <Layers className="h-3.5 w-3.5" /> },
+        { id: 'motion', label: 'Text Motion', icon: <Film className="h-3.5 w-3.5" /> },
+        { id: 'advanced', label: 'Advanced', icon: <Sliders className="h-3.5 w-3.5" /> },
+      ];
+
+  const effectiveTab: EditorTabId = tabs.some((t) => t.id === activeTab) ? activeTab : tabs[0].id;
 
   const is4x3Preview = previewResolution === '1440x1080';
 
@@ -755,14 +833,16 @@ export function ThemeEditorModal({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="font-display text-sm font-bold text-white truncate">
-                  Theme Studio 2.0
+                  {isVipTheme ? vipMeta.studioTitle : 'Theme Studio 2.0'}
                 </h2>
                 <span className="rounded bg-violet-500/20 border border-violet-400/30 px-1.5 py-0.5 text-[10px] font-semibold text-violet-200">
-                  {isEditing ? 'Edit Tema' : 'Tema Baru'}
+                  {isVipTheme ? `${vipMeta.shortBadge} · VIP 1 Baris` : isEditing ? 'Edit Tema' : 'Tema Baru'}
                 </span>
               </div>
               <p className="text-[11px] text-violet-200/65 truncate">
-                Motion Engine 2.0 · Typography Library · Lyrics Mode 1/2 Baris & Progresif
+                {isVipTheme
+                  ? vipMeta.studioSubtitle
+                  : 'Motion Engine 2.0 · Typography Library · Lyrics Mode 1/2 Baris & Progresif'}
               </p>
             </div>
           </div>
@@ -896,21 +976,41 @@ export function ThemeEditorModal({
             {/* Live Typography Telemetry & Overflow Warning */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px]">
               <div className="flex flex-wrap items-center gap-3 tabular-nums">
-                <span className="text-violet-200/70">
-                  Ukuran Aktual:{' '}
-                  <strong className="font-mono text-white">{computedPreviewLayout.fontSize}px</strong>
-                </span>
-                <span className="text-violet-200/70">
-                  Font: <strong className="text-violet-200">{typography.fontFamily}</strong>
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1 font-semibold ${
-                    typography.lockFontSize ? 'text-amber-300' : 'text-emerald-300'
-                  }`}
-                >
-                  {typography.lockFontSize ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
-                  {typography.lockFontSize ? 'Terkunci' : typography.autoFitMode || 'Auto'}
-                </span>
+                {isVipTheme ? (
+                  <>
+                    <span className="text-violet-200/70">
+                      Font Utama:{' '}
+                      <strong className="text-amber-200">{resolvedVipCustom.heroFontFamily}</strong>
+                    </span>
+                    <span className="text-violet-200/70">
+                      Skala Hero:{' '}
+                      <strong className="font-mono text-white">
+                        {Math.round(resolvedVipCustom.heroScale * 100)}%
+                      </strong>
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-amber-300">
+                      <Lock className="h-3 w-3" /> 1 Baris VIP
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-violet-200/70">
+                      Ukuran Aktual:{' '}
+                      <strong className="font-mono text-white">{computedPreviewLayout.fontSize}px</strong>
+                    </span>
+                    <span className="text-violet-200/70">
+                      Font: <strong className="text-violet-200">{typography.fontFamily}</strong>
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 font-semibold ${
+                        typography.lockFontSize ? 'text-amber-300' : 'text-emerald-300'
+                      }`}
+                    >
+                      {typography.lockFontSize ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+                      {typography.lockFontSize ? 'Terkunci' : typography.autoFitMode || 'Auto'}
+                    </span>
+                  </>
+                )}
               </div>
               <span className="text-violet-300/70 font-mono">
                 {designDims.width}×{designDims.height}
@@ -957,12 +1057,12 @@ export function ThemeEditorModal({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-[11px] font-medium text-violet-200/80">
-                  Lirik Uji Preview (Uji 1 baris, 2 baris & Progresif)
+                  {isVipTheme ? 'Frasa Uji Preview (1 Baris VIP)' : 'Lirik Uji Preview (Uji 1 baris, 2 baris & Progresif)'}
                 </label>
                 <button
                   type="button"
                   onClick={() => {
-                    setSampleLyrics(DEFAULT_SAMPLE_LYRICS);
+                    setSampleLyrics(isVipTheme ? getVipSamplePhrase(vipEffect) : DEFAULT_SAMPLE_LYRICS);
                     setPreviewSlideIdx(0);
                   }}
                   className="text-[10px] text-violet-300 hover:text-white"
@@ -988,15 +1088,15 @@ export function ThemeEditorModal({
             )}
           </aside>
 
-          {/* RIGHT 5-TAB CONTROL STUDIO (6 cols on lg) */}
+          {/* RIGHT CONTROL STUDIO (6 cols on lg) */}
           <section className="lg:col-span-6 flex flex-col min-h-0 overflow-hidden bg-[#0e0924]">
-            {/* 5 Clean Studio Tabs */}
+            {/* Clean Studio Tabs */}
             <nav
               className="flex items-center gap-1 border-b border-violet-400/20 bg-[#130c2e] px-3 py-2 overflow-x-auto no-scrollbar shrink-0"
               aria-label="Tab Pengaturan Tema"
             >
               {tabs.map((tab) => {
-                const active = activeTab === tab.id;
+                const active = effectiveTab === tab.id;
                 return (
                   <button
                     key={tab.id}
@@ -1017,8 +1117,97 @@ export function ThemeEditorModal({
 
             {/* Tab Panel Body */}
             <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-5">
+              {/* TAB VIP STUDIO (Bespoke 1-of-16 Editor) */}
+              {effectiveTab === 'vip_studio' && isVipTheme && (
+                <VipThemeSpecificEditor
+                  effect={vipEffect}
+                  typography={typography}
+                  onChangeTypography={updateTyp}
+                  onReplayAnimation={() => setAnimNonce((n) => n + 1)}
+                />
+              )}
+
+              {/* TAB VIP COLOR & OVERLAY */}
+              {effectiveTab === 'vip_color' && isVipTheme && (
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-violet-400/20 bg-[#150d34]/90 p-4 space-y-3">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-amber-200">
+                      Palet Warna Poster VIP — {vipMeta.shortBadge}
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      {(
+                        [
+                          { key: 'textColor', label: 'Warna Teks Utama', fallback: '#FFFFFF' },
+                          { key: 'accentColor', label: 'Warna Aksen / Ornamen', fallback: '#FACC15' },
+                          { key: 'outlineColor', label: 'Tinta / Bayangan Kontras', fallback: '#0F172A' },
+                        ] as const
+                      ).map((field) => {
+                        const val = (typography[field.key] as string | undefined) || field.fallback;
+                        return (
+                          <label
+                            key={field.key}
+                            className="flex items-center gap-2.5 rounded-lg border border-white/10 bg-black/30 px-3 py-2 cursor-pointer"
+                          >
+                            <input
+                              type="color"
+                              value={val}
+                              onChange={(e) => updateTyp({ [field.key]: e.target.value })}
+                              className="h-7 w-8 rounded border-0 bg-transparent cursor-pointer"
+                            />
+                            <div className="min-w-0">
+                              <span className="block text-[10px] text-violet-200/75 truncate">{field.label}</span>
+                              <span className="block text-[11px] font-mono text-white uppercase">{val}</span>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+
+                    <div className="space-y-1.5 pt-1">
+                      <span className="block text-[11px] text-violet-200/80 font-medium">
+                        Pilihan Cepat Warna Aksen VIP
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {VIP_COLOR_SWATCHES.map((hex) => (
+                          <button
+                            key={hex}
+                            type="button"
+                            onClick={() => updateTyp({ accentColor: hex })}
+                            className={`h-7 w-7 rounded-lg border-2 transition-transform ${
+                              (typography.accentColor || '').toUpperCase() === hex
+                                ? 'border-white scale-110 ring-2 ring-amber-400/50'
+                                : 'border-white/20'
+                            }`}
+                            style={{ backgroundColor: hex }}
+                            title={`Aksen ${hex}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    <label className="block space-y-1 pt-1">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-violet-200/80">Gelap Lapisan Latar (Kontras Gambar/Video)</span>
+                        <span className="font-mono tabular-nums text-white">
+                          {Math.round((typography.backgroundOverlayOpacity ?? 0.14) * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={0.85}
+                        step={0.02}
+                        value={typography.backgroundOverlayOpacity ?? 0.14}
+                        onChange={(e) => updateTyp({ backgroundOverlayOpacity: Number(e.target.value) })}
+                        className="w-full accent-amber-400"
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
+
               {/* TAB 1: BACKGROUND & MOTION ENGINE 2.0 */}
-              {activeTab === 'background' && (
+              {effectiveTab === 'background' && (
                 <>
                   {/* Background Type Switcher */}
                   <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-[#160f36] p-1 border border-violet-400/20">
@@ -1624,7 +1813,7 @@ export function ThemeEditorModal({
               )}
 
               {/* TAB 2: TYPOGRAPHY ENGINE */}
-              {activeTab === 'typography' && (
+              {effectiveTab === 'typography' && !isVipTheme && (
                 <>
                   {/* 10 Independent Typography Style Library */}
                   <div>
@@ -2045,7 +2234,7 @@ export function ThemeEditorModal({
               )}
 
               {/* TAB 3: LYRICS LAYOUT (1 BARIS, 2 BARIS, PROGRESIF) */}
-              {activeTab === 'layout' && (
+              {effectiveTab === 'layout' && !isVipTheme && (
                 <>
                   <div>
                     <h3 className="text-xs font-bold uppercase tracking-wider text-violet-200 mb-2">
@@ -2284,7 +2473,7 @@ export function ThemeEditorModal({
               )}
 
               {/* TAB 4: TEXT MOTION ENGINE (17 ANIMATIONS + EXIT) */}
-              {activeTab === 'motion' && (
+              {effectiveTab === 'motion' && !isVipTheme && (
                 <>
                   <div>
                     <div className="flex items-center justify-between mb-2">
@@ -2496,7 +2685,7 @@ export function ThemeEditorModal({
               )}
 
               {/* TAB 5: ADVANCED (LOCK, 6 AUTO FIT MODES, POSITION, OVERLAY, PERFORMANCE) */}
-              {activeTab === 'advanced' && (
+              {effectiveTab === 'advanced' && !isVipTheme && (
                 <>
                   {/* 6 Auto Fit Modes */}
                   <div className="space-y-2.5">
