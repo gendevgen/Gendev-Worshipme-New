@@ -337,12 +337,23 @@ export interface TypographyConfig {
   maxLines?: number;
   offsetX?: number; // -20 to 20 (%)
   offsetY?: number; // -20 to 20 (%)
-  /** Dedicated Canva-style controls for the 4 VIP Signature Lyric Themes */
+  /** Dedicated Canva-style controls for the 16 VIP Signature Lyric Themes */
   vipLine1Scale?: number;
   vipLine2Scale?: number;
   vipSecondaryColor?: string;
   vipBandColor?: string;
   vipOffsetY?: number;
+  /** Independent per-item positioning & sizing so VIP Baris 1 and Baris 2 can be freely separated */
+  vipLine1OffsetX?: number;
+  vipLine1OffsetY?: number;
+  vipLine2OffsetX?: number;
+  vipLine2OffsetY?: number;
+  vipLine1WidthPct?: number;
+  vipLine2WidthPct?: number;
+  vipLine1RotateDeg?: number;
+  vipLine2RotateDeg?: number;
+  vipHideLine1?: boolean;
+  vipHideLine2?: boolean;
   /** Optional Unified Visual Editor layout separation (Theme identity vs Layout zones vs Lyrics mode) */
   layoutPresetId?: string;
   customLayoutZones?: Partial<Record<LyricsDisplayMode, LyricLayoutZoneConfig>>;
@@ -373,7 +384,9 @@ export interface LyricLayoutZoneConfig {
   verticalAlign?: 'top' | 'middle' | 'bottom';
   /** Relative vertical gap between stanza/lines in % (0 to 15) */
   gapPct?: number;
-  /** Relative vertical offset for secondary/progressive preview block in % (-20 to 20) */
+  /** Relative horizontal offset for secondary/progressive preview block in % (-40 to 40) */
+  secondaryOffsetXPct?: number;
+  /** Relative vertical offset for secondary/progressive preview block in % (-30 to 30) */
   secondaryOffsetYPct?: number;
   /** Visibility & lock controls for layers panel */
   visible?: boolean;

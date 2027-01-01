@@ -944,7 +944,7 @@ export function computeDynamicLayout(
       : 0;
   const maxWidthPct =
     typeof typography.maxWidthPct === 'number' && Number.isFinite(typography.maxWidthPct)
-      ? Math.min(100, Math.max(50, typography.maxWidthPct))
+      ? Math.min(100, Math.max(30, typography.maxWidthPct))
       : 100;
   const transformKey = typography.textTransform || (typography.uppercaseLyrics ? 'uppercase' : 'none');
 
@@ -1172,7 +1172,7 @@ export function computeDynamicLayout(
   };
 
   const rawTarget = Math.min(
-    300,
+    400,
     Math.max(
       24,
       Math.round(
@@ -1183,8 +1183,8 @@ export function computeDynamicLayout(
     )
   );
 
-  // STRICT LOCK / FIXED FONT SIZE MODE: NEVER silently shrink font size across slides/lines!
-  if (effectiveAutoFitMode === 'fixed' || strictLock) {
+  // STRICT LOCK / FIXED / MANUAL FONT SIZE MODE: NEVER silently shrink font size across slides/lines!
+  if (effectiveAutoFitMode === 'fixed' || effectiveAutoFitMode === 'manual' || strictLock) {
     const wrappedLocked = wrapInputLinesToWidth(inputLines, rawTarget);
     const doesFit = fits(wrappedLocked, rawTarget);
     return storeLayoutCache(cacheKey, {
@@ -1197,8 +1197,8 @@ export function computeDynamicLayout(
 
   // AUTO FIT WIDTH: fill horizontal safe width (never clipping height)
   if (effectiveAutoFitMode === 'fit_width') {
-    const userMax = Math.min(300, Math.max(48, Number(typography.maxFontSize) || 260));
-    const ceiling = uniformCapPx > 0 ? Math.min(userMax, uniformCapPx) : Math.min(300, Math.max(userMax, 240));
+    const userMax = Math.min(400, Math.max(48, Number(typography.maxFontSize) || 260));
+    const ceiling = uniformCapPx > 0 ? Math.min(userMax, uniformCapPx) : Math.min(400, Math.max(userMax, 240));
     const floorMin = Math.max(24, Math.min(typography.minFontSize || 40, ceiling));
     let low = floorMin;
     let high = ceiling;
@@ -1228,8 +1228,8 @@ export function computeDynamicLayout(
 
   // AUTO FIT HEIGHT: maximize vertical fill while keeping lines inside safe width
   if (effectiveAutoFitMode === 'fit_height') {
-    const userMax = Math.min(300, Math.max(48, Number(typography.maxFontSize) || 260));
-    const ceiling = uniformCapPx > 0 ? Math.min(userMax, uniformCapPx) : Math.min(300, Math.max(userMax, 260));
+    const userMax = Math.min(400, Math.max(48, Number(typography.maxFontSize) || 260));
+    const ceiling = uniformCapPx > 0 ? Math.min(userMax, uniformCapPx) : Math.min(400, Math.max(userMax, 260));
     const floorMin = Math.max(24, Math.min(typography.minFontSize || 40, ceiling));
     let low = floorMin;
     let high = ceiling;
@@ -1258,8 +1258,8 @@ export function computeDynamicLayout(
 
   // MODE B: SMART ADAPTIVE / AUTO FIT SCREEN ("fill" / Penuh Layar — short lyrics large, long lyrics wrapped before gentle shrink)
   if (effectiveAutoFitMode === 'fit_screen' || scalingMode === 'fill' || typography.autoFitFullScreen) {
-    const userMax = Math.min(300, Math.max(48, Number(typography.maxFontSize) || 260));
-    const maxCap = Math.min(300, Math.max(userMax, 260));
+    const userMax = Math.min(400, Math.max(48, Number(typography.maxFontSize) || 260));
+    const maxCap = Math.min(400, Math.max(userMax, 260));
     const ceiling = uniformCapPx > 0 ? Math.min(maxCap, uniformCapPx) : maxCap;
     const floorMin = Math.max(24, Math.min(typography.minFontSize || 44, ceiling));
     let low = floorMin;
@@ -1297,8 +1297,8 @@ export function computeDynamicLayout(
     });
   }
 
-  // MODE C: MANUAL SIZE ("manual" / un-locked "fixed" — exact user px with screen-boundary overflow guard)
-  if (effectiveAutoFitMode === 'manual' || scalingMode === 'fixed') {
+  // MODE C: UN-LOCKED "fixed" SCALING MODE (exact user px with screen-boundary overflow guard)
+  if (scalingMode === 'fixed') {
     const wrappedAtExact = wrapInputLinesToWidth(inputLines, rawTarget);
     if (fits(wrappedAtExact, rawTarget)) {
       return storeLayoutCache(cacheKey, {

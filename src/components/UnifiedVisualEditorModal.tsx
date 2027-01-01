@@ -316,10 +316,28 @@ export function UnifiedVisualEditorModal({
         }
         e.preventDefault();
         if (isVip) {
-          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-            const delta = e.key === 'ArrowUp' ? -step * 4 : step * 4;
+          const dx = e.key === 'ArrowLeft' ? -step * 8 : e.key === 'ArrowRight' ? step * 8 : 0;
+          const dy = e.key === 'ArrowUp' ? -step * 8 : e.key === 'ArrowDown' ? step * 8 : 0;
+          const clampX = (v: number) => Math.min(900, Math.max(-900, v));
+          const clampY = (v: number) => Math.min(500, Math.max(-500, v));
+          const moveBoth =
+            selectedLayers.includes('vip_line1') && selectedLayers.includes('vip_line2');
+          if (moveBoth) {
             handleUpdateTypography({
-              vipOffsetY: Math.min(240, Math.max(-240, (theme.typography.vipOffsetY ?? 0) + delta)),
+              vipLine1OffsetX: clampX((theme.typography.vipLine1OffsetX ?? 0) + dx),
+              vipLine1OffsetY: clampY((theme.typography.vipLine1OffsetY ?? 0) + dy),
+              vipLine2OffsetX: clampX((theme.typography.vipLine2OffsetX ?? 0) + dx),
+              vipLine2OffsetY: clampY((theme.typography.vipLine2OffsetY ?? 0) + dy),
+            });
+          } else if (activeLayer === 'vip_line2') {
+            handleUpdateTypography({
+              vipLine2OffsetX: clampX((theme.typography.vipLine2OffsetX ?? 0) + dx),
+              vipLine2OffsetY: clampY((theme.typography.vipLine2OffsetY ?? 0) + dy),
+            });
+          } else {
+            handleUpdateTypography({
+              vipLine1OffsetX: clampX((theme.typography.vipLine1OffsetX ?? 0) + dx),
+              vipLine1OffsetY: clampY((theme.typography.vipLine1OffsetY ?? 0) + dy),
             });
           }
           return;
@@ -338,7 +356,23 @@ export function UnifiedVisualEditorModal({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, onClose, handleUndo, handleRedo, previewOnly, selectedLayers, lockedLayers, isVip, theme.typography.offsetX, theme.typography.offsetY, theme.typography.vipOffsetY, handleUpdateTypography]);
+  }, [
+    open,
+    onClose,
+    handleUndo,
+    handleRedo,
+    previewOnly,
+    selectedLayers,
+    lockedLayers,
+    isVip,
+    theme.typography.offsetX,
+    theme.typography.offsetY,
+    theme.typography.vipLine1OffsetX,
+    theme.typography.vipLine1OffsetY,
+    theme.typography.vipLine2OffsetX,
+    theme.typography.vipLine2OffsetY,
+    handleUpdateTypography,
+  ]);
 
   const designDims = useMemo(() => resolveDesignResolution(previewResolution), [previewResolution]);
 
@@ -433,7 +467,11 @@ export function UnifiedVisualEditorModal({
   const handleToggleHideLayer = (layer: UnifiedLayerId) => {
     const nextHidden = !hiddenLayers[layer];
     setHiddenLayers((prev) => ({ ...prev, [layer]: nextHidden }));
-    if (layer === 'primary') {
+    if (layer === 'vip_line1') {
+      handleUpdateTypography({ vipHideLine1: nextHidden });
+    } else if (layer === 'vip_line2') {
+      handleUpdateTypography({ vipHideLine2: nextHidden });
+    } else if (layer === 'primary') {
       handleUpdateTypography({
         customLayoutZones: {
           ...(theme.typography.customLayoutZones || {}),
@@ -856,6 +894,8 @@ export function UnifiedVisualEditorModal({
           <UnifiedEditorRightInspector
             theme={theme}
             motionConfig={motionConfig}
+            selectedLayers={selectedLayers}
+            onSelectLayer={handleSelectLayer}
             onUpdateTheme={handleUpdateTheme}
             onUpdateTypography={handleUpdateTypography}
             onUpdateMotionConfig={handleUpdateMotionConfig}

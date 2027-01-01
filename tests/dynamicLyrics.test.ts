@@ -451,8 +451,9 @@ Yesus Raja`;
     );
     expect(fixedExact.fontSize).toBe(220);
 
-    // Manual size still protects against off-screen overflow for very long lines
-    const fixedGuarded = computeDynamicLayout(
+    // Manual (Bebas) mode never silently shrinks the user's chosen font size;
+    // it wraps text within maxWidthPct and reports overflowsMinFont when exceeding viewport height.
+    const fixedManual = computeDynamicLayout(
       'Aku mengasihi Engkau Yesus dengan segenap hatiku dan segenap jiwaku serta segenap akal budiku selama-lamanya',
       {
         ...DEFAULT_TYPOGRAPHY,
@@ -465,8 +466,9 @@ Yesus Raja`;
       1920,
       1080
     );
-    expect(fixedGuarded.fontSize).toBeLessThanOrEqual(220);
-    expect(fixedGuarded.overflowsMinFont).toBe(false);
+    expect(fixedManual.fontSize).toBe(220);
+    expect(fixedManual.lines.length).toBeGreaterThan(1);
+    expect(fixedManual.overflowsMinFont).toBe(true);
 
     const tightMargin = computeDynamicLayout(
       'Tuhan adalah gembalaku takkan kekurangan aku',
@@ -800,8 +802,27 @@ Sebab kasih setia-Mu besar sampai ke langit dan kebenaran-Mu sampai ke awan-awan
       1920,
       1080
     );
-    expect(longFramed.fontSize).toBeLessThan(240);
-    expect(longFramed.overflowsMinFont).toBe(false);
+    // Manual (Bebas) keeps exact user px with wrapping and never silently shrinks
+    expect(longFramed.fontSize).toBe(240);
+    expect(longFramed.lines.length).toBeGreaterThan(1);
+
+    const longFramedAuto = computeDynamicLayout(
+      'SEGALA KEMULIAAN HORMAT DAN KUASA HANYA BAGI DIA SANG RAJA SEGALA RAJA',
+      {
+        ...DEFAULT_TYPOGRAPHY,
+        textScalingMode: 'fill',
+        autoFitMode: 'fit_screen',
+        autoFitFullScreen: true,
+        maxFontSize: 240,
+        manualFontSize: null,
+        lockFontSize: false,
+        textEffect: 'editorial_badge',
+      },
+      1920,
+      1080
+    );
+    expect(longFramedAuto.fontSize).toBeLessThan(240);
+    expect(longFramedAuto.overflowsMinFont).toBe(false);
 
     const billboard = computeDynamicLayout(
       'HALELUYA\nPUJI TUHAN SELAMANYA',

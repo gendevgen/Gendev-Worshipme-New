@@ -107,9 +107,10 @@ describe('unifiedEditorAdapter', () => {
     expect((updated as unknown as Record<string, unknown>).legacyTypFlag).toBe('keep-me-typ');
   });
 
-  it('maps and resolves all 7 Smart Typography modes consistently', () => {
+  it('maps and resolves all 8 Smart Typography modes consistently', () => {
     const base = { ...DEFAULT_TYPOGRAPHY };
     const modes = [
+      'manual',
       'smart_auto',
       'fixed',
       'adaptive_slide',
@@ -124,7 +125,12 @@ describe('unifiedEditorAdapter', () => {
       const merged = { ...base, ...patch };
       const resolved = resolveSmartTypographyMode(merged);
       expect(typeof resolved).toBe('string');
-      if (mode === 'fixed') {
+      if (mode === 'manual') {
+        expect(merged.autoFitMode).toBe('manual');
+        expect(merged.lockFontSize).toBe(false);
+        expect(merged.manualFontSize).toBe(base.maxFontSize);
+        expect(resolved).toBe('manual');
+      } else if (mode === 'fixed') {
         expect(merged.lockFontSize).toBe(true);
         expect(merged.autoFitMode).toBe('fixed');
       } else if (mode === 'fit_screen') {
@@ -222,6 +228,16 @@ describe('unifiedEditorAdapter', () => {
         vipLine1Scale: 1.25,
         vipLine2Scale: 0.9,
         vipOffsetY: -6,
+        vipLine1OffsetX: -200,
+        vipLine1OffsetY: -80,
+        vipLine2OffsetX: 180,
+        vipLine2OffsetY: 90,
+        vipLine1WidthPct: 68,
+        vipLine2WidthPct: 74,
+        vipLine1RotateDeg: -5,
+        vipLine2RotateDeg: 4,
+        vipHideLine1: false,
+        vipHideLine2: false,
         vipSecondaryColor: '#FDE047',
         vipBandColor: '#B91C1C',
         customLayoutZones: {
@@ -249,6 +265,16 @@ describe('unifiedEditorAdapter', () => {
     expect(imported[0].typography.vipLine1Scale).toBe(1.25);
     expect(imported[0].typography.vipLine2Scale).toBe(0.9);
     expect(imported[0].typography.vipOffsetY).toBe(-6);
+    expect(imported[0].typography.vipLine1OffsetX).toBe(-200);
+    expect(imported[0].typography.vipLine1OffsetY).toBe(-80);
+    expect(imported[0].typography.vipLine2OffsetX).toBe(180);
+    expect(imported[0].typography.vipLine2OffsetY).toBe(90);
+    expect(imported[0].typography.vipLine1WidthPct).toBe(68);
+    expect(imported[0].typography.vipLine2WidthPct).toBe(74);
+    expect(imported[0].typography.vipLine1RotateDeg).toBe(-5);
+    expect(imported[0].typography.vipLine2RotateDeg).toBe(4);
+    expect(imported[0].typography.vipHideLine1).toBe(false);
+    expect(imported[0].typography.vipHideLine2).toBe(false);
     expect(imported[0].typography.vipSecondaryColor).toBe('#FDE047');
     expect(imported[0].typography.vipBandColor).toBe('#B91C1C');
     expect(imported[0].typography.customLayoutZones?.double_line?.widthPct).toBe(86);

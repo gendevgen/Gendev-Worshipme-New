@@ -116,18 +116,25 @@ export function UnifiedEditorCanvasStage({
     if (rr.width <= 0 || rr.height <= 0) return;
 
     const next: Partial<Record<UnifiedLayerId, BoxRect>> = {};
-    const queryMap: Array<[UnifiedLayerId, string]> = isVip
+    const queryMap: Array<[UnifiedLayerId, string[]]> = isVip
       ? [
-          ['vip_line1', '[data-vip-layer="line1"]'],
-          ['vip_line2', '[data-vip-layer="line2"]'],
+          ['vip_line1', ['[data-vip-item="line1"]', '[data-vip-layer="line1"]']],
+          ['vip_line2', ['[data-vip-item="line2"]', '[data-vip-layer="line2"]']],
         ]
       : [
-          ['primary', '[data-unified-zone="primary"]'],
-          ['secondary', '[data-unified-zone="secondary"]'],
+          ['primary', ['[data-unified-zone="primary"]']],
+          ['secondary', ['[data-unified-zone="secondary"]']],
         ];
 
-    for (const [id, selector] of queryMap) {
-      const el = root.querySelector<HTMLElement>(selector);
+    for (const [id, selectors] of queryMap) {
+      let el: HTMLElement | null = null;
+      for (const sel of selectors) {
+        const found = root.querySelector<HTMLElement>(sel);
+        if (found) {
+          el = found;
+          break;
+        }
+      }
       if (!el) continue;
       const r = el.getBoundingClientRect();
       if (r.width <= 4 || r.height <= 4) continue;
@@ -181,6 +188,7 @@ export function UnifiedEditorCanvasStage({
   }, [
     theme.id,
     typography.displayMode,
+    typography.autoFitMode,
     typography.maxFontSize,
     typography.manualFontSize,
     typography.maxWidthPct,
@@ -193,6 +201,17 @@ export function UnifiedEditorCanvasStage({
     typography.vipLine1Scale,
     typography.vipLine2Scale,
     typography.vipOffsetY,
+    typography.vipLine1OffsetX,
+    typography.vipLine1OffsetY,
+    typography.vipLine2OffsetX,
+    typography.vipLine2OffsetY,
+    typography.vipLine1WidthPct,
+    typography.vipLine2WidthPct,
+    typography.vipLine1RotateDeg,
+    typography.vipLine2RotateDeg,
+    typography.vipHideLine1,
+    typography.vipHideLine2,
+    typography.customLayoutZones,
     safeSlideIdx,
     activeSlide?.text,
     zoomPct,
@@ -213,22 +232,87 @@ export function UnifiedEditorCanvasStage({
     const startY = e.clientY;
     onCommitHistorySnapshot();
 
-    if (isVip) {
-      const startOffsetY = typography.vipOffsetY ?? 0;
-      const pxRatio = 1080 / Math.max(120, stageH);
-      setDragLabel(`Y: ${startOffsetY}px`);
+    if (isVip && (layer === 'vip_line1' || layer === 'vip_line2')) {
+      const moveBoth =
+        e.shiftKey || (selectedLayers.includes('vip_line1') && selectedLayers.includes('vip_line2') && selectedLayers.length >= 2);
+      const startL1X = typography.vipLine1OffsetX ?? 0;
+      const startL1Y = typography.vipLine1OffsetY ?? 0;
+      const startL2X = typography.vipLine2OffsetX ?? 0;
+      const startL2Y = typography.vipLine2OffsetY ?? 0;
+      const pxRatioX = designDims.width / Math.max(160, stageW);
+      const pxRatioY = designDims.height / Math.max(100, stageH);
+
+      const activeName = moveBoth ? 'Baris 1 & 2' : layer === 'vip_line1' ? 'Baris 1' : 'Baris 2';
+      setDragLabel(`${activeName} · X: ${layer === 'vip_line1' ? startL1X : startL2X}px · Y: ${layer === 'vip_line1' ? startL1Y : startL2Y}px`);
 
       const onMove = (ev: PointerEvent) => {
-        let nextY = Math.round((startOffsetY + (ev.clientY - startY) * pxRatio) / 4) * 4;
-        if (snapEnabled && Math.abs(nextY) <= 18) {
-          nextY = 0;
-          setGuides({ x: null, y: 0 });
-        } else {
-          setGuides({ x: null, y: null });
+        const dx = Math.round(((ev.clientX - startX) * pxRatioX) / 4) * 4;
+        const dy = Math.round(((ev.clientY - startY) * pxRatioY) / 4) * 4;
+        const clampX = (v: number) => Math.min(900, Math.max(-900, v));
+        const clampY = (v: number) => Math.min(500, Math.max(-500, v));
+
+        if (moveBoth) {
+          let nx1 = clampX(startL1X + dx);
+          let ny1 = clampY(startL1Y + dy);
+          let nx2 = clampX(startL2X + dx);
+          let ny2 = clampY(startL2Y + dy);
+          let gx: number | null = null;
+          let gy: number | null = null;
+          if (snapEnabled && Math.abs(nx1) <= 22 && Math.abs(startL1X - startL2X) <= 8) {
+            const snapDelta = -nx1;
+            nx1 = 0;
+            nx2 = clampX(nx2 + snapDelta);
+            gx = 0;
+          }
+          if (snapEnabled && Math.abs(ny1) <= 22 && Math.abs(startL1Y - startL2Y) <= 8) {
+            const snapDelta = -ny1;
+            ny1 = 0;
+            ny2 = clampY(ny2 + snapDelta);
+            gy = 0;
+          }
+          setGuides({ x: gx, y: gy });
+          setDragLabel(`Baris 1 & 2 · X: ${nx1 > 0 ? '+' : ''}${nx1}px · Y: ${ny1 > 0 ? '+' : ''}${ny1}px`);
+          onUpdateTypography(
+            { vipLine1OffsetX: nx1, vipLine1OffsetY: ny1, vipLine2OffsetX: nx2, vipLine2OffsetY: ny2 },
+            false
+          );
+          return;
         }
-        nextY = Math.min(240, Math.max(-240, nextY));
-        setDragLabel(nextY === 0 ? 'Tengah (0px)' : `Y: ${nextY > 0 ? '+' : ''}${nextY}px`);
-        onUpdateTypography({ vipOffsetY: nextY }, false);
+
+        const isL1 = layer === 'vip_line1';
+        let nextX = clampX((isL1 ? startL1X : startL2X) + dx);
+        let nextY = clampY((isL1 ? startL1Y : startL2Y) + dy);
+        const peerX = isL1 ? startL2X : startL1X;
+        const peerY = isL1 ? startL2Y : startL1Y;
+        let gx: number | null = null;
+        let gy: number | null = null;
+
+        if (snapEnabled) {
+          if (Math.abs(nextX) <= 24) {
+            nextX = 0;
+            gx = 0;
+          } else if (Math.abs(nextX - peerX) <= 20) {
+            nextX = peerX;
+            gx = (peerX / designDims.width) * 100;
+          }
+          if (Math.abs(nextY) <= 20) {
+            nextY = 0;
+            gy = 0;
+          } else if (Math.abs(nextY - peerY) <= 18) {
+            nextY = peerY;
+            gy = (peerY / designDims.height) * 100;
+          }
+        }
+        setGuides({ x: gx, y: gy });
+        setDragLabel(
+          `${activeName} · X: ${nextX > 0 ? '+' : ''}${nextX}px · Y: ${nextY > 0 ? '+' : ''}${nextY}px`
+        );
+        onUpdateTypography(
+          isL1
+            ? { vipLine1OffsetX: nextX, vipLine1OffsetY: nextY }
+            : { vipLine2OffsetX: nextX, vipLine2OffsetY: nextY },
+          false
+        );
       };
       const onUp = () => {
         setGuides({ x: null, y: null });
@@ -243,20 +327,30 @@ export function UnifiedEditorCanvasStage({
 
     if (layer === 'secondary') {
       const currentZone = typography.customLayoutZones?.[typography.displayMode] || {};
+      const startSecX = currentZone.secondaryOffsetXPct ?? 0;
       const startSecY = currentZone.secondaryOffsetYPct ?? 0;
       const onMove = (ev: PointerEvent) => {
+        const deltaXPct = ((ev.clientX - startX) / stageW) * 100;
         const deltaYPct = ((ev.clientY - startY) / stageH) * 100;
-        const snapped = snapEnabled
+        const snapX = snapEnabled
+          ? snapRelativeCoordinate(startSecX + deltaXPct, [0, -10, 10], 1.5)
+          : { snapped: Math.round((startSecX + deltaXPct) * 2) / 2, guide: null };
+        const snapY = snapEnabled
           ? snapRelativeCoordinate(startSecY + deltaYPct, [0, -8, 8], 1.5)
           : { snapped: Math.round((startSecY + deltaYPct) * 2) / 2, guide: null };
-        const clamped = Math.min(30, Math.max(-30, snapped.snapped));
-        setDragLabel(`Lanjutan Y: ${clamped > 0 ? '+' : ''}${clamped}%`);
-        setGuides({ x: null, y: snapped.guide });
+        const clampedX = Math.min(40, Math.max(-40, snapX.snapped));
+        const clampedY = Math.min(30, Math.max(-30, snapY.snapped));
+        setDragLabel(`Lanjutan · X: ${clampedX > 0 ? '+' : ''}${clampedX}% · Y: ${clampedY > 0 ? '+' : ''}${clampedY}%`);
+        setGuides({ x: snapX.guide, y: snapY.guide });
         onUpdateTypography(
           {
             customLayoutZones: {
               ...(typography.customLayoutZones || {}),
-              [typography.displayMode]: { ...currentZone, secondaryOffsetYPct: clamped },
+              [typography.displayMode]: {
+                ...currentZone,
+                secondaryOffsetXPct: clampedX,
+                secondaryOffsetYPct: clampedY,
+              },
             },
           },
           false
@@ -313,41 +407,41 @@ export function UnifiedEditorCanvasStage({
     const startY = e.clientY;
     const stageW = stageRef.current?.getBoundingClientRect().width || 640;
 
-    if (isVip && (layer === 'vip_line1' || layer === 'vip_line2')) {
-      const startScale =
-        layer === 'vip_line1' ? typography.vipLine1Scale ?? 1 : typography.vipLine2Scale ?? 1;
-      const dirX = handle === 'ne' || handle === 'se' || handle === 'e' ? 1 : -1;
-      const dirY = handle === 'sw' || handle === 'se' ? 1 : handle === 'nw' || handle === 'ne' ? -1 : 0;
-      const onMove = (ev: PointerEvent) => {
-        const delta =
-          ((ev.clientX - startX) * dirX * 0.6 + (ev.clientY - startY) * dirY * 0.7) / 140;
-        const nextScale = Number(Math.min(2.2, Math.max(0.4, startScale + delta)).toFixed(2));
-        setDragLabel(
-          `${layer === 'vip_line1' ? 'Baris 1' : 'Baris 2'}: ${Math.round(nextScale * 100)}%`
-        );
-        onUpdateTypography(
-          layer === 'vip_line1' ? { vipLine1Scale: nextScale } : { vipLine2Scale: nextScale },
-          false
-        );
-      };
-      const onUp = () => {
-        setDragLabel(null);
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-      };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-      return;
-    }
-
-    // Standard side resize adjusts width %; corner resize scales font size cleanly
+    // Left/Right side resize adjusts horizontal width % independently per item (VIP Baris 1/2: 25–100%, Standard: 30–100%)
     if (handle === 'e' || handle === 'w') {
-      const startW = typography.customLayoutZones?.[typography.displayMode]?.widthPct ?? typography.maxWidthPct ?? 92;
       const dirX = handle === 'e' ? 1 : -1;
+      if (isVip && (layer === 'vip_line1' || layer === 'vip_line2')) {
+        const isL1 = layer === 'vip_line1';
+        const startW = isL1
+          ? typography.vipLine1WidthPct ?? typography.maxWidthPct ?? 94
+          : typography.vipLine2WidthPct ?? typography.maxWidthPct ?? 94;
+        const onMove = (ev: PointerEvent) => {
+          const deltaPct = (((ev.clientX - startX) * dirX * 2) / Math.max(200, stageW)) * 100;
+          const nextW = Math.min(100, Math.max(25, Math.round(startW + deltaPct)));
+          setDragLabel(`${isL1 ? 'Baris 1' : 'Baris 2'} · Lebar: ${nextW}%`);
+          onUpdateTypography(
+            isL1 ? { vipLine1WidthPct: nextW } : { vipLine2WidthPct: nextW },
+            false
+          );
+        };
+        const onUp = () => {
+          setDragLabel(null);
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        return;
+      }
+
+      const startW =
+        typography.customLayoutZones?.[typography.displayMode]?.widthPct ??
+        typography.maxWidthPct ??
+        92;
       const onMove = (ev: PointerEvent) => {
-        const deltaPct = (((ev.clientX - startX) * dirX) / Math.max(200, stageW)) * 180;
-        const nextW = Math.min(100, Math.max(40, Math.round(startW + deltaPct)));
-        setDragLabel(`Lebar Area: ${nextW}%`);
+        const deltaPct = (((ev.clientX - startX) * dirX * 2) / Math.max(200, stageW)) * 100;
+        const nextW = Math.min(100, Math.max(30, Math.round(startW + deltaPct)));
+        setDragLabel(`Lebar: ${nextW}%`);
         onUpdateTypography(
           {
             maxWidthPct: nextW,
@@ -372,15 +466,52 @@ export function UnifiedEditorCanvasStage({
       return;
     }
 
+    if (isVip && (layer === 'vip_line1' || layer === 'vip_line2')) {
+      const startScale =
+        layer === 'vip_line1' ? typography.vipLine1Scale ?? 1 : typography.vipLine2Scale ?? 1;
+      const dirX = handle === 'ne' || handle === 'se' ? 1 : -1;
+      const dirY = handle === 'sw' || handle === 'se' ? 1 : -1;
+      const onMove = (ev: PointerEvent) => {
+        const delta =
+          ((ev.clientX - startX) * dirX * 0.75 + (ev.clientY - startY) * dirY * 0.75) / 130;
+        const nextScale = Number(Math.min(4.0, Math.max(0.4, startScale + delta)).toFixed(2));
+        setDragLabel(
+          `Manual · ${layer === 'vip_line1' ? 'Baris 1' : 'Baris 2'}: ${Math.round(nextScale * 100)}%`
+        );
+        onUpdateTypography(
+          {
+            autoFitMode: 'manual',
+            lockFontSize: false,
+            autoFitFullScreen: false,
+            textScalingMode: 'fixed',
+            ...(layer === 'vip_line1' ? { vipLine1Scale: nextScale } : { vipLine2Scale: nextScale }),
+          },
+          false
+        );
+      };
+      const onUp = () => {
+        setDragLabel(null);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      return;
+    }
+
     const startSize = typography.manualFontSize || typography.maxFontSize || 96;
     const dirX = handle === 'ne' || handle === 'se' ? 1 : -1;
     const dirY = handle === 'sw' || handle === 'se' ? 1 : -1;
     const onMove = (ev: PointerEvent) => {
-      const deltaPx = (ev.clientX - startX) * dirX * 0.25 + (ev.clientY - startY) * dirY * 0.35;
-      const nextSize = Math.min(260, Math.max(28, Math.round(startSize + deltaPx)));
-      setDragLabel(`Ukuran Font: ${nextSize}px`);
+      const deltaPx = (ev.clientX - startX) * dirX * 0.35 + (ev.clientY - startY) * dirY * 0.45;
+      const nextSize = Math.min(400, Math.max(24, Math.round(startSize + deltaPx)));
+      setDragLabel(`Manual · Font: ${nextSize}px`);
       onUpdateTypography(
         {
+          autoFitMode: 'manual',
+          lockFontSize: false,
+          autoFitFullScreen: false,
+          textScalingMode: 'fixed',
           maxFontSize: nextSize,
           manualFontSize: nextSize,
           minFontSize: Math.min(typography.minFontSize, nextSize),
@@ -529,7 +660,7 @@ export function UnifiedEditorCanvasStage({
                       width: `${rect.width}px`,
                       height: `${rect.height}px`,
                     }}
-                    title={`${layerLabel} — Klik untuk pilih · Seret untuk pindah posisi · Tarik sudut untuk ubah ukuran`}
+                    title={`${layerLabel} — Klik untuk pilih · Seret untuk pindah · Tarik sudut untuk ubah ukuran · Tarik sisi kiri/kanan untuk ubah lebar`}
                   >
                     {isSelected && (
                       <span className="pointer-events-none absolute -top-5 left-0 rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-medium text-white whitespace-nowrap inline-flex items-center gap-1">
@@ -557,6 +688,7 @@ export function UnifiedEditorCanvasStage({
                             data-unified-handle={`${layer}-${corner}`}
                             onPointerDown={(e) => startResizeHandle(e, layer, corner)}
                             aria-label={`Ubah ukuran ${layerLabel}`}
+                            title="Tarik sudut untuk ubah ukuran font"
                             className={`absolute ${pos} h-3.5 w-3.5 rounded-full bg-white border-2 border-indigo-500 shadow hover:scale-125 transition-transform touch-none`}
                           />
                         );
@@ -564,18 +696,18 @@ export function UnifiedEditorCanvasStage({
 
                     {isSelected &&
                       !isLocked &&
-                      !isVip &&
-                      layer === 'primary' &&
+                      layer !== 'secondary' &&
                       (['e', 'w'] as const).map((side) => (
                         <button
                           key={side}
                           type="button"
-                          data-unified-handle={`primary-${side}`}
+                          data-unified-handle={`${layer}-${side}`}
                           onPointerDown={(e) => startResizeHandle(e, layer, side)}
-                          aria-label="Ubah lebar area teks"
+                          aria-label={`Ubah lebar ${layerLabel}`}
+                          title="Tarik kiri/kanan untuk sesuaikan lebar teks"
                           className={`absolute top-1/2 -translate-y-1/2 ${
                             side === 'e' ? '-right-1.5' : '-left-1.5'
-                          } h-6 w-2.5 rounded-sm bg-white border border-indigo-500 cursor-ew-resize touch-none shadow`}
+                          } h-7 w-2.5 rounded-full bg-white border-2 border-indigo-500 cursor-ew-resize hover:scale-x-125 transition-transform touch-none shadow`}
                         />
                       ))}
                   </div>
@@ -652,12 +784,22 @@ export function UnifiedEditorCanvasStage({
             Font aktif: <strong className="font-mono text-slate-200">{computedFontSize}px</strong>
           </span>
           <span className="hidden md:inline-flex items-center gap-1">
-            {typography.lockFontSize ? (
-              <Lock className="h-3 w-3 text-amber-300" />
+            {typography.autoFitMode === 'manual' ? (
+              <>
+                <Unlock className="h-3 w-3 text-amber-400" />
+                <span className="text-amber-300">Manual</span>
+              </>
+            ) : typography.lockFontSize ? (
+              <>
+                <Lock className="h-3 w-3 text-amber-300" />
+                <span className="text-slate-300">Terkunci</span>
+              </>
             ) : (
-              <Unlock className="h-3 w-3 text-emerald-400" />
+              <>
+                <Unlock className="h-3 w-3 text-emerald-400" />
+                <span className="text-slate-300">Otomatis</span>
+              </>
             )}
-            <span className="text-slate-300">{typography.lockFontSize ? 'Terkunci' : 'Otomatis'}</span>
           </span>
           <span className="hidden lg:inline font-mono tabular-nums text-slate-500">
             {designDims.width}×{designDims.height}

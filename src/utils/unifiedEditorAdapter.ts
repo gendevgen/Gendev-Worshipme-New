@@ -111,6 +111,16 @@ export const KNOWN_TYPOGRAPHY_KEYS = new Set<string>([
   'vipSecondaryColor',
   'vipBandColor',
   'vipOffsetY',
+  'vipLine1OffsetX',
+  'vipLine1OffsetY',
+  'vipLine2OffsetX',
+  'vipLine2OffsetY',
+  'vipLine1WidthPct',
+  'vipLine2WidthPct',
+  'vipLine1RotateDeg',
+  'vipLine2RotateDeg',
+  'vipHideLine1',
+  'vipHideLine2',
   'layoutPresetId',
   'customLayoutZones',
   'backgroundPosition',
@@ -120,6 +130,7 @@ export const KNOWN_TYPOGRAPHY_KEYS = new Set<string>([
 ]);
 
 export type SmartTypographyModeId =
+  | 'manual'
   | 'smart_auto'
   | 'fixed'
   | 'adaptive_slide'
@@ -133,6 +144,7 @@ export const SMART_TYPOGRAPHY_MODES: Array<{
   label: string;
   desc: string;
 }> = [
+  { id: 'manual', label: 'Manual (Bebas)', desc: 'Tarik sudut & sisi kiri/kanan bebas tanpa auto-shrink — ukuran mengikuti tarikan operator' },
   { id: 'smart_auto', label: 'Smart Auto', desc: 'Menyeimbangkan ukuran optimal per bait agar stabil & tidak keluar margin' },
   { id: 'fixed', label: 'Fixed Size', desc: 'Ukuran font terkunci tepat sesuai angka px yang ditentukan operator' },
   { id: 'adaptive_slide', label: 'Adaptive Per Slide', desc: 'Lirik pendek besar, lirik panjang otomatis menyesuaikan batas min/max' },
@@ -490,6 +502,10 @@ export function applyLayoutPresetToTypography(
  */
 export function resolveSmartTypographyMode(typography: TypographyConfig): SmartTypographyModeId {
   if (typography.autoFitMode === 'fixed' || typography.lockFontSize) return 'fixed';
+  if (typography.autoFitMode === 'manual') {
+    if (typography.textScalingMode === 'fill' && typography.autoFitScope === 'slide') return 'adaptive_slide';
+    return 'manual';
+  }
   if (typography.autoFitMode === 'fit_width') return 'fit_width';
   if (typography.autoFitMode === 'fit_height') return 'fit_height';
   if (typography.autoFitMode === 'fit_screen' || typography.autoFitFullScreen) return 'fit_screen';
@@ -507,8 +523,17 @@ export function mapSmartTypographyModePatch(
   mode: SmartTypographyModeId,
   currentFontSize: number
 ): Partial<TypographyConfig> {
-  const size = Math.min(300, Math.max(24, Math.round(currentFontSize || 96)));
+  const size = Math.min(400, Math.max(24, Math.round(currentFontSize || 96)));
   switch (mode) {
+    case 'manual':
+      return {
+        autoFitMode: 'manual' as AutoFitMode,
+        textScalingMode: 'fixed',
+        autoFitFullScreen: false,
+        lockFontSize: false,
+        manualFontSize: size,
+        maxFontSize: size,
+      };
     case 'fixed':
       return {
         autoFitMode: 'fixed' as AutoFitMode,

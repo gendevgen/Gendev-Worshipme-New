@@ -56,6 +56,7 @@ import {
   resolveSmartTypographyMode,
   type SmartTypographyModeId,
 } from '@/src/utils/unifiedEditorAdapter';
+import type { UnifiedLayerId } from '@/src/components/editor/UnifiedEditorCanvasStage';
 
 const EASING_OPTIONS: Array<{ id: TextAnimationEasing; label: string }> = [
   { id: 'ease_out', label: 'Ease Out' },
@@ -91,6 +92,8 @@ type InspectorSectionId = 'position' | 'typography' | 'style' | 'background' | '
 interface UnifiedEditorRightInspectorProps {
   theme: WorshipTheme;
   motionConfig: MotionEngineConfig;
+  selectedLayers?: UnifiedLayerId[];
+  onSelectLayer?: (layer: UnifiedLayerId, multi?: boolean) => void;
   onUpdateTheme: (patch: Partial<WorshipTheme>, recordHistory?: boolean) => void;
   onUpdateTypography: (patch: Partial<TypographyConfig>, recordHistory?: boolean) => void;
   onUpdateMotionConfig: (patch: Partial<MotionEngineConfig>, recordHistory?: boolean) => void;
@@ -104,6 +107,8 @@ interface UnifiedEditorRightInspectorProps {
 export function UnifiedEditorRightInspector({
   theme,
   motionConfig,
+  selectedLayers = [],
+  onSelectLayer,
   onUpdateTheme,
   onUpdateTypography,
   onUpdateMotionConfig,
@@ -123,14 +128,37 @@ export function UnifiedEditorRightInspector({
   });
   const [fontPickerOpen, setFontPickerOpen] = useState(false);
   const [fontSearch, setFontSearch] = useState('');
+  const [vipTargetOverride, setVipTargetOverride] = useState<'line1' | 'line2' | 'both' | null>(null);
 
   const typ = theme.typography;
   const isVip = isVipFourEffect(typ.textEffect);
+  const isVipManual = typ.autoFitMode === 'manual';
   const vipLabels = isVip
     ? VIP_FOUR_COLOR_LABELS[typ.textEffect as VipFourEffect] || VIP_FOUR_COLOR_LABELS.vip_ribbon_brush
     : null;
   const smartMode = resolveSmartTypographyMode(typ);
   const currentFontSize = Math.round(typ.manualFontSize || typ.maxFontSize || 96);
+
+  // Determine active VIP item synced with canvas selection
+  const activeVipItem: 'line1' | 'line2' | 'both' =
+    selectedLayers.includes('vip_line1') && selectedLayers.includes('vip_line2')
+      ? 'both'
+      : selectedLayers.includes('vip_line2')
+      ? 'line2'
+      : selectedLayers.includes('vip_line1')
+      ? 'line1'
+      : vipTargetOverride || 'line1';
+
+  const selectVipItem = (target: 'line1' | 'line2' | 'both') => {
+    setVipTargetOverride(target);
+    if (!onSelectLayer) return;
+    if (target === 'line1') onSelectLayer('vip_line1', false);
+    else if (target === 'line2') onSelectLayer('vip_line2', false);
+    else {
+      onSelectLayer('vip_line1', false);
+      onSelectLayer('vip_line2', true);
+    }
+  };
 
   const filteredFonts = useMemo(() => {
     const q = fontSearch.trim().toLowerCase();
@@ -152,8 +180,11 @@ export function UnifiedEditorRightInspector({
   };
 
   const setExactFontSize = (px: number) => {
-    const clamped = Math.min(300, Math.max(24, Math.round(px)));
+    const clamped = Math.min(400, Math.max(24, Math.round(px)));
     onUpdateTypography({
+      autoFitMode: typ.lockFontSize ? 'fixed' : 'manual',
+      autoFitFullScreen: false,
+      textScalingMode: 'fixed',
       maxFontSize: clamped,
       manualFontSize: clamped,
       minFontSize: Math.min(typ.minFontSize, clamped),
@@ -179,183 +210,415 @@ export function UnifiedEditorRightInspector({
     <aside className="w-full lg:w-[300px] xl:w-[320px] shrink-0 border-t lg:border-t-0 lg:border-l border-slate-800 bg-[#0D1018] min-h-0 max-h-[38vh] lg:max-h-none overflow-y-auto divide-y divide-slate-800">
       {/* 1. POSITION & DIMENSIONS */}
       <section>
-        <SectionHeader id="position" title="Posisi & Dimensi" />
+        <SectionHeader
+          id="position"
+          title={isVip ? 'Tata Letak & Posisi VIP' : 'Posisi & Dimensi'}
+        />
         {openSections.position && (
           <div className="px-3.5 pb-3.5 space-y-3">
-            {/* Alignment shortcuts */}
-            <div className="grid grid-cols-2 gap-2">
-              <div className="flex rounded-md border border-slate-800 bg-slate-900 p-0.5">
-                {(
-                  [
-                    ['left', AlignLeft, 'Kiri'],
-                    ['center', AlignCenter, 'Tengah'],
-                    ['right', AlignRight, 'Kanan'],
-                  ] as const
-                ).map(([id, Icon, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    title={`Rata ${label}`}
-                    onClick={() => onUpdateTypography({ textAlign: id })}
-                    className={`flex-1 h-7 rounded flex items-center justify-center transition-colors ${
-                      typ.textAlign === id
-                        ? 'bg-indigo-600 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                  </button>
-                ))}
-              </div>
-              <div className="flex rounded-md border border-slate-800 bg-slate-900 p-0.5">
-                {(
-                  [
-                    ['top', 'Atas'],
-                    ['middle', 'Tengah'],
-                    ['bottom', 'Bawah'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => onUpdateTypography({ verticalAlign: id })}
-                    className={`flex-1 h-7 rounded text-[11px] font-medium transition-colors ${
-                      typ.verticalAlign === id
-                        ? 'bg-indigo-600 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {isVip ? (
-              <div className="space-y-2.5">
-                <label className="block space-y-1">
-                  <div className="flex justify-between text-[11px]">
-                    <span className="text-slate-400">Geser Vertikal VIP</span>
-                    <span className="font-mono tabular-nums text-slate-200">
-                      {typ.vipOffsetY ?? 0}px
-                    </span>
+              <div className="space-y-3">
+                {/* Active VIP item switcher (synced with canvas selection) */}
+                <div className="grid grid-cols-3 gap-1 rounded-md border border-slate-800 bg-slate-900 p-0.5">
+                  {(
+                    [
+                      ['line1', 'Baris 1'],
+                      ['line2', 'Baris 2'],
+                      ['both', 'Keduanya'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => selectVipItem(id)}
+                      className={`h-7 rounded text-[11px] font-medium transition-colors ${
+                        activeVipItem === id
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Clean 2-way VIP sizing mode toggle (replaces conflicting 8-option dropdown & min/max inputs) */}
+                <div className="space-y-1">
+                  <span className="text-[11px] text-slate-400 block">Mode Ukuran VIP</span>
+                  <div className="grid grid-cols-2 gap-1 rounded-md border border-slate-800 bg-slate-900 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateTypography({
+                          autoFitMode: 'fit_stanza',
+                          lockFontSize: false,
+                          autoFitFullScreen: false,
+                          textScalingMode: 'consistent',
+                        })
+                      }
+                      className={`h-7 rounded text-[11px] font-medium transition-colors ${
+                        !isVipManual
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      Otomatis
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateTypography({
+                          autoFitMode: 'manual',
+                          lockFontSize: false,
+                          autoFitFullScreen: false,
+                          textScalingMode: 'fixed',
+                        })
+                      }
+                      className={`h-7 rounded text-[11px] font-medium transition-colors ${
+                        isVipManual
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      Manual (Bebas)
+                    </button>
                   </div>
-                  <input
-                    type="range"
-                    min={-240}
-                    max={240}
-                    step={4}
-                    value={typ.vipOffsetY ?? 0}
-                    onChange={(e) => onUpdateTypography({ vipOffsetY: Number(e.target.value) })}
-                    className="w-full accent-indigo-500"
-                  />
-                </label>
+                </div>
+
+                {activeVipItem === 'both' ? (
+                  <div className="space-y-2.5">
+                    <label className="block space-y-1">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-slate-400">Geser Semua Y</span>
+                        <span className="font-mono tabular-nums text-slate-200">
+                          {typ.vipOffsetY ?? 0}px
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-240}
+                        max={240}
+                        step={4}
+                        value={typ.vipOffsetY ?? 0}
+                        onChange={(e) => onUpdateTypography({ vipOffsetY: Number(e.target.value) })}
+                        className="w-full accent-indigo-500"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-slate-400">Ukuran Dasar Poster</span>
+                        <span className="font-mono tabular-nums text-slate-200">
+                          {Math.round(typ.manualFontSize || typ.maxFontSize || 144)}px
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={60}
+                        max={300}
+                        step={4}
+                        value={Math.round(typ.manualFontSize || typ.maxFontSize || 144)}
+                        onChange={(e) => {
+                          const next = Number(e.target.value);
+                          onUpdateTypography({
+                            maxFontSize: next,
+                            manualFontSize: isVipManual ? next : typ.manualFontSize,
+                          });
+                        }}
+                        className="w-full accent-indigo-500"
+                      />
+                    </label>
+                  </div>
+                ) : (() => {
+                  const isL1 = activeVipItem === 'line1';
+                  const offX = isL1 ? typ.vipLine1OffsetX ?? 0 : typ.vipLine2OffsetX ?? 0;
+                  const offY = isL1 ? typ.vipLine1OffsetY ?? 0 : typ.vipLine2OffsetY ?? 0;
+                  const scalePct = Math.round((isL1 ? typ.vipLine1Scale ?? 1 : typ.vipLine2Scale ?? 1) * 100);
+                  const widthPct = Math.round(
+                    isL1
+                      ? typ.vipLine1WidthPct ?? typ.maxWidthPct ?? 94
+                      : typ.vipLine2WidthPct ?? typ.maxWidthPct ?? 94
+                  );
+                  const rotDeg = isL1 ? typ.vipLine1RotateDeg ?? 0 : typ.vipLine2RotateDeg ?? 0;
+                  const patch = (fields: Partial<TypographyConfig>) => onUpdateTypography(fields);
+
+                  return (
+                    <div className="space-y-2.5">
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="block space-y-1">
+                          <span className="text-[11px] text-slate-400">Posisi X (px)</span>
+                          <input
+                            type="number"
+                            min={-900}
+                            max={900}
+                            step={8}
+                            value={offX}
+                            onChange={(e) => {
+                              const v = Math.min(900, Math.max(-900, Number(e.target.value) || 0));
+                              patch(isL1 ? { vipLine1OffsetX: v } : { vipLine2OffsetX: v });
+                            }}
+                            className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
+                          />
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-[11px] text-slate-400">Posisi Y (px)</span>
+                          <input
+                            type="number"
+                            min={-500}
+                            max={500}
+                            step={8}
+                            value={offY}
+                            onChange={(e) => {
+                              const v = Math.min(500, Math.max(-500, Number(e.target.value) || 0));
+                              patch(isL1 ? { vipLine1OffsetY: v } : { vipLine2OffsetY: v });
+                            }}
+                            className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
+                          />
+                        </label>
+                      </div>
+
+                      <label className="block space-y-1">
+                        <div className="flex justify-between text-[11px]">
+                          <span className="text-slate-400">
+                            Skala {isL1 ? 'Baris 1' : 'Baris 2'} (%)
+                          </span>
+                          <span className="font-mono tabular-nums text-slate-200">{scalePct}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={40}
+                          max={400}
+                          step={5}
+                          value={scalePct}
+                          onChange={(e) => {
+                            const nextScale = Math.min(4.0, Math.max(0.4, Number(e.target.value) / 100));
+                            patch({
+                              autoFitMode: 'manual',
+                              lockFontSize: false,
+                              autoFitFullScreen: false,
+                              textScalingMode: 'fixed',
+                              ...(isL1 ? { vipLine1Scale: nextScale } : { vipLine2Scale: nextScale }),
+                            });
+                          }}
+                          className="w-full accent-indigo-500"
+                        />
+                      </label>
+
+                      <label className="block space-y-1">
+                        <div className="flex justify-between text-[11px]">
+                          <span className="text-slate-400">
+                            Lebar {isL1 ? 'Baris 1' : 'Baris 2'} (%)
+                          </span>
+                          <span className="font-mono tabular-nums text-slate-200">{widthPct}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={25}
+                          max={100}
+                          step={1}
+                          value={widthPct}
+                          onChange={(e) => {
+                            const nextW = Math.min(100, Math.max(25, Number(e.target.value) || 94));
+                            patch(isL1 ? { vipLine1WidthPct: nextW } : { vipLine2WidthPct: nextW });
+                          }}
+                          className="w-full accent-indigo-500"
+                        />
+                      </label>
+
+                      <label className="block space-y-1">
+                        <div className="flex justify-between text-[11px]">
+                          <span className="text-slate-400">
+                            Rotasi {isL1 ? 'Baris 1' : 'Baris 2'} (°)
+                          </span>
+                          <span className="font-mono tabular-nums text-slate-200">{rotDeg}°</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={-25}
+                          max={25}
+                          step={1}
+                          value={rotDeg}
+                          onChange={(e) => {
+                            const nextR = Math.min(25, Math.max(-25, Number(e.target.value) || 0));
+                            patch(isL1 ? { vipLine1RotateDeg: nextR } : { vipLine2RotateDeg: nextR });
+                          }}
+                          className="w-full accent-indigo-500"
+                        />
+                      </label>
+                    </div>
+                  );
+                })()}
+
+                {/* One-click smart arrangement actions for separating the 2 items */}
+                <div className="space-y-1 pt-1">
+                  <span className="text-[10px] uppercase tracking-wider text-slate-500 block">
+                    Susun Cepat 2 Item
+                  </span>
+                  <div className="grid grid-cols-3 gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateTypography({
+                          vipLine1OffsetX: 0,
+                          vipLine1OffsetY: -96,
+                          vipLine2OffsetX: 0,
+                          vipLine2OffsetY: 96,
+                        })
+                      }
+                      className="h-7 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-200"
+                    >
+                      Pisah
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateTypography({
+                          vipLine1OffsetX: -220,
+                          vipLine1OffsetY: -96,
+                          vipLine2OffsetX: 220,
+                          vipLine2OffsetY: 96,
+                        })
+                      }
+                      className="h-7 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-200"
+                    >
+                      Diagonal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateTypography({
+                          vipLine1OffsetX: 0,
+                          vipLine2OffsetX: 0,
+                        })
+                      }
+                      className="h-7 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-200"
+                    >
+                      Tengah X
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Alignment shortcuts (Standard themes only) */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex rounded-md border border-slate-800 bg-slate-900 p-0.5">
+                    {(
+                      [
+                        ['left', AlignLeft, 'Kiri'],
+                        ['center', AlignCenter, 'Tengah'],
+                        ['right', AlignRight, 'Kanan'],
+                      ] as const
+                    ).map(([id, Icon, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        title={`Rata ${label}`}
+                        onClick={() => onUpdateTypography({ textAlign: id })}
+                        className={`flex-1 h-7 rounded flex items-center justify-center transition-colors ${
+                          typ.textAlign === id
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex rounded-md border border-slate-800 bg-slate-900 p-0.5">
+                    {(
+                      [
+                        ['top', 'Atas'],
+                        ['middle', 'Tengah'],
+                        ['bottom', 'Bawah'],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => onUpdateTypography({ verticalAlign: id })}
+                        className={`flex-1 h-7 rounded text-[11px] font-medium transition-colors ${
+                          typ.verticalAlign === id
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block space-y-1">
-                    <span className="text-[11px] text-slate-400">Skala Baris 1</span>
+                    <span className="text-[11px] text-slate-400">X (%)</span>
                     <input
                       type="number"
-                      min={40}
-                      max={220}
-                      step={5}
-                      value={Math.round((typ.vipLine1Scale ?? 1) * 100)}
+                      min={-30}
+                      max={30}
+                      step={0.5}
+                      value={typ.offsetX ?? 0}
                       onChange={(e) =>
-                        onUpdateTypography({
-                          vipLine1Scale: Math.min(2.2, Math.max(0.4, (Number(e.target.value) || 100) / 100)),
-                        })
+                        onUpdateTypography({ offsetX: Math.min(30, Math.max(-30, Number(e.target.value) || 0)) })
                       }
                       className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
                     />
                   </label>
                   <label className="block space-y-1">
-                    <span className="text-[11px] text-slate-400">Skala Baris 2</span>
+                    <span className="text-[11px] text-slate-400">Y (%)</span>
                     <input
                       type="number"
-                      min={40}
-                      max={220}
-                      step={5}
-                      value={Math.round((typ.vipLine2Scale ?? 1) * 100)}
+                      min={-30}
+                      max={30}
+                      step={0.5}
+                      value={typ.offsetY ?? 0}
+                      onChange={(e) =>
+                        onUpdateTypography({ offsetY: Math.min(30, Math.max(-30, Number(e.target.value) || 0)) })
+                      }
+                      className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-slate-400">Lebar Teks (%)</span>
+                    <input
+                      type="number"
+                      min={30}
+                      max={100}
+                      step={2}
+                      value={typ.customLayoutZones?.[typ.displayMode]?.widthPct ?? typ.maxWidthPct ?? 92}
+                      onChange={(e) => {
+                        const nextW = Math.min(100, Math.max(30, Number(e.target.value) || 92));
+                        onUpdateTypography({
+                          maxWidthPct: nextW,
+                          customLayoutZones: {
+                            ...(typ.customLayoutZones || {}),
+                            [typ.displayMode]: {
+                              ...(typ.customLayoutZones?.[typ.displayMode] || {}),
+                              widthPct: nextW,
+                            },
+                          },
+                        });
+                      }}
+                      className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-slate-400">Margin Aman (%)</span>
+                    <input
+                      type="number"
+                      min={2}
+                      max={20}
+                      step={1}
+                      value={typ.safeAreaPaddingPct ?? 6}
                       onChange={(e) =>
                         onUpdateTypography({
-                          vipLine2Scale: Math.min(2.2, Math.max(0.4, (Number(e.target.value) || 100) / 100)),
+                          safeAreaPaddingPct: Math.min(20, Math.max(2, Number(e.target.value) || 6)),
                         })
                       }
                       className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
                     />
                   </label>
                 </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2">
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-slate-400">X (%)</span>
-                  <input
-                    type="number"
-                    min={-30}
-                    max={30}
-                    step={0.5}
-                    value={typ.offsetX ?? 0}
-                    onChange={(e) =>
-                      onUpdateTypography({ offsetX: Math.min(30, Math.max(-30, Number(e.target.value) || 0)) })
-                    }
-                    className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-slate-400">Y (%)</span>
-                  <input
-                    type="number"
-                    min={-30}
-                    max={30}
-                    step={0.5}
-                    value={typ.offsetY ?? 0}
-                    onChange={(e) =>
-                      onUpdateTypography({ offsetY: Math.min(30, Math.max(-30, Number(e.target.value) || 0)) })
-                    }
-                    className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-slate-400">Lebar Teks (%)</span>
-                  <input
-                    type="number"
-                    min={40}
-                    max={100}
-                    step={2}
-                    value={typ.customLayoutZones?.[typ.displayMode]?.widthPct ?? typ.maxWidthPct ?? 92}
-                    onChange={(e) => {
-                      const nextW = Math.min(100, Math.max(40, Number(e.target.value) || 92));
-                      onUpdateTypography({
-                        maxWidthPct: nextW,
-                        customLayoutZones: {
-                          ...(typ.customLayoutZones || {}),
-                          [typ.displayMode]: {
-                            ...(typ.customLayoutZones?.[typ.displayMode] || {}),
-                            widthPct: nextW,
-                          },
-                        },
-                      });
-                    }}
-                    className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-slate-400">Margin Aman (%)</span>
-                  <input
-                    type="number"
-                    min={2}
-                    max={20}
-                    step={1}
-                    value={typ.safeAreaPaddingPct ?? 6}
-                    onChange={(e) =>
-                      onUpdateTypography({
-                        safeAreaPaddingPct: Math.min(20, Math.max(2, Number(e.target.value) || 6)),
-                      })
-                    }
-                    className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
-                  />
-                </label>
-              </div>
+              </>
             )}
 
             <button
@@ -363,7 +626,22 @@ export function UnifiedEditorRightInspector({
               onClick={() =>
                 onUpdateTypography(
                   isVip
-                    ? { vipOffsetY: 0, vipLine1Scale: 1, vipLine2Scale: 1 }
+                    ? {
+                        vipOffsetY: 0,
+                        vipLine1Scale: 1,
+                        vipLine2Scale: 1,
+                        vipLine1OffsetX: 0,
+                        vipLine1OffsetY: 0,
+                        vipLine2OffsetX: 0,
+                        vipLine2OffsetY: 0,
+                        vipLine1WidthPct: undefined,
+                        vipLine2WidthPct: undefined,
+                        vipLine1RotateDeg: 0,
+                        vipLine2RotateDeg: 0,
+                        vipHideLine1: false,
+                        vipHideLine2: false,
+                        maxWidthPct: 94,
+                      }
                     : { offsetX: 0, offsetY: 0, maxWidthPct: 92 }
                 )
               }
@@ -375,7 +653,8 @@ export function UnifiedEditorRightInspector({
         )}
       </section>
 
-      {/* 2. SMART TYPOGRAPHY */}
+      {/* 2. SMART TYPOGRAPHY (Standard themes only — VIP themes use non-conflicting per-line controls above) */}
+      {!isVip && (
       <section>
         <SectionHeader id="typography" title="Smart Typography" />
         {openSections.typography && (
@@ -434,7 +713,7 @@ export function UnifiedEditorRightInspector({
                   <input
                     type="number"
                     min={24}
-                    max={300}
+                    max={400}
                     value={currentFontSize}
                     onChange={(e) => setExactFontSize(Number(e.target.value) || 24)}
                     aria-label="Ukuran font px"
@@ -453,37 +732,39 @@ export function UnifiedEditorRightInspector({
               <input
                 type="range"
                 min={24}
-                max={300}
+                max={400}
                 value={currentFontSize}
                 onChange={(e) => setExactFontSize(Number(e.target.value))}
                 className="w-full accent-indigo-500"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">Min (px)</span>
-                <input
-                  type="number"
-                  min={20}
-                  max={Math.min(200, typ.maxFontSize)}
-                  value={typ.minFontSize}
-                  onChange={(e) => onUpdateTypography({ minFontSize: Number(e.target.value) || 24 })}
-                  className="w-full h-7 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">Max (px)</span>
-                <input
-                  type="number"
-                  min={40}
-                  max={300}
-                  value={typ.maxFontSize}
-                  onChange={(e) => onUpdateTypography({ maxFontSize: Number(e.target.value) || 96 })}
-                  className="w-full h-7 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
-                />
-              </label>
-            </div>
+            {smartMode !== 'manual' && smartMode !== 'fixed' && (
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-slate-400">Min (px)</span>
+                  <input
+                    type="number"
+                    min={20}
+                    max={Math.min(260, typ.maxFontSize)}
+                    value={typ.minFontSize}
+                    onChange={(e) => onUpdateTypography({ minFontSize: Number(e.target.value) || 24 })}
+                    className="w-full h-7 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-slate-400">Max (px)</span>
+                  <input
+                    type="number"
+                    min={40}
+                    max={400}
+                    value={typ.maxFontSize}
+                    onChange={(e) => onUpdateTypography({ maxFontSize: Number(e.target.value) || 96 })}
+                    className="w-full h-7 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
+                  />
+                </label>
+              </div>
+            )}
 
             {/* Font Picker */}
             <div className="space-y-1.5">
@@ -626,6 +907,7 @@ export function UnifiedEditorRightInspector({
           </div>
         )}
       </section>
+      )}
 
       {/* 3. TEXT STYLE & EFFECTS */}
       <section>
@@ -677,83 +959,91 @@ export function UnifiedEditorRightInspector({
                 </label>
               )}
 
-              <label className="flex items-center justify-between gap-2 text-xs text-slate-300">
-                <span>Warna Outline</span>
-                <input
-                  type="color"
-                  value={typ.outlineColor || '#000000'}
-                  onChange={(e) => onUpdateTypography({ outlineColor: e.target.value })}
-                  className="h-7 w-10 rounded border border-slate-700 bg-transparent cursor-pointer"
-                />
-              </label>
+              {!vipLabels && (
+                <label className="flex items-center justify-between gap-2 text-xs text-slate-300">
+                  <span>Warna Outline</span>
+                  <input
+                    type="color"
+                    value={typ.outlineColor || '#000000'}
+                    onChange={(e) => onUpdateTypography({ outlineColor: e.target.value })}
+                    className="h-7 w-10 rounded border border-slate-700 bg-transparent cursor-pointer"
+                  />
+                </label>
+              )}
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => onUpdateTypography({ textShadow: !typ.textShadow })}
-                className={`h-7 rounded-md border text-[11px] font-medium ${
-                  typ.textShadow
-                    ? 'border-indigo-500 bg-indigo-500/20 text-white'
-                    : 'border-slate-700 bg-slate-900 text-slate-400'
-                }`}
-              >
-                Shadow {typ.textShadow ? 'ON' : 'OFF'}
-              </button>
-              <button
-                type="button"
-                onClick={() => onUpdateTypography({ textOutline: !typ.textOutline })}
-                className={`h-7 rounded-md border text-[11px] font-medium ${
-                  typ.textOutline
-                    ? 'border-indigo-500 bg-indigo-500/20 text-white'
-                    : 'border-slate-700 bg-slate-900 text-slate-400'
-                }`}
-              >
-                Outline {typ.textOutline ? 'ON' : 'OFF'}
-              </button>
-            </div>
+            {!isVip && (
+              <>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onUpdateTypography({ textShadow: !typ.textShadow })}
+                    className={`h-7 rounded-md border text-[11px] font-medium ${
+                      typ.textShadow
+                        ? 'border-indigo-500 bg-indigo-500/20 text-white'
+                        : 'border-slate-700 bg-slate-900 text-slate-400'
+                    }`}
+                  >
+                    Shadow {typ.textShadow ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateTypography({ textOutline: !typ.textOutline })}
+                    className={`h-7 rounded-md border text-[11px] font-medium ${
+                      typ.textOutline
+                        ? 'border-indigo-500 bg-indigo-500/20 text-white'
+                        : 'border-slate-700 bg-slate-900 text-slate-400'
+                    }`}
+                  >
+                    Outline {typ.textOutline ? 'ON' : 'OFF'}
+                  </button>
+                </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="block space-y-1">
-                <div className="flex justify-between text-[11px]">
-                  <span className="text-slate-400">Opasitas Teks</span>
-                  <span className="font-mono tabular-nums text-slate-200">
-                    {Math.round((typ.textOpacity ?? 1) * 100)}%
-                  </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-slate-400">Opasitas Teks</span>
+                      <span className="font-mono tabular-nums text-slate-200">
+                        {Math.round((typ.textOpacity ?? 1) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.2}
+                      max={1}
+                      step={0.05}
+                      value={typ.textOpacity ?? 1}
+                      onChange={(e) => onUpdateTypography({ textOpacity: Number(e.target.value) })}
+                      className="w-full accent-indigo-500"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-slate-400">Kotak Latar</span>
+                      <span className="font-mono tabular-nums text-slate-200">
+                        {Math.round((typ.textBackgroundOpacity ?? 0) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={0.85}
+                      step={0.05}
+                      value={typ.textBackgroundOpacity ?? 0}
+                      onChange={(e) =>
+                        onUpdateTypography({ textBackgroundOpacity: Number(e.target.value) })
+                      }
+                      className="w-full accent-indigo-500"
+                    />
+                  </label>
                 </div>
-                <input
-                  type="range"
-                  min={0.2}
-                  max={1}
-                  step={0.05}
-                  value={typ.textOpacity ?? 1}
-                  onChange={(e) => onUpdateTypography({ textOpacity: Number(e.target.value) })}
-                  className="w-full accent-indigo-500"
-                />
-              </label>
-              <label className="block space-y-1">
-                <div className="flex justify-between text-[11px]">
-                  <span className="text-slate-400">Kotak Latar</span>
-                  <span className="font-mono tabular-nums text-slate-200">
-                    {Math.round((typ.textBackgroundOpacity ?? 0) * 100)}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={0.85}
-                  step={0.05}
-                  value={typ.textBackgroundOpacity ?? 0}
-                  onChange={(e) =>
-                    onUpdateTypography({ textBackgroundOpacity: Number(e.target.value) })
-                  }
-                  className="w-full accent-indigo-500"
-                />
-              </label>
-            </div>
+              </>
+            )}
 
             <label className="block space-y-1">
-              <span className="text-[11px] text-slate-400">Efek &amp; Gaya Visual Teks</span>
+              <span className="text-[11px] text-slate-400">
+                {isVip ? 'Desain Tema VIP' : 'Efek & Gaya Visual Teks'}
+              </span>
               <select
                 value={typ.textEffect || 'none'}
                 onChange={(e) =>
@@ -769,22 +1059,24 @@ export function UnifiedEditorRightInspector({
               </select>
             </label>
 
-            <label className="block space-y-1">
-              <span className="text-[11px] text-slate-400">Komposisi Baris</span>
-              <select
-                value={typ.motionLyricStyle || 'standard'}
-                onChange={(e) =>
-                  onUpdateTypography({ motionLyricStyle: e.target.value as MotionLyricLayout })
-                }
-                className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100"
-              >
-                {MOTION_LYRIC_LAYOUT_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {!isVip && (
+              <label className="block space-y-1">
+                <span className="text-[11px] text-slate-400">Komposisi Baris</span>
+                <select
+                  value={typ.motionLyricStyle || 'standard'}
+                  onChange={(e) =>
+                    onUpdateTypography({ motionLyricStyle: e.target.value as MotionLyricLayout })
+                  }
+                  className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100"
+                >
+                  {MOTION_LYRIC_LAYOUT_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
         )}
       </section>
@@ -1126,66 +1418,68 @@ export function UnifiedEditorRightInspector({
         <SectionHeader id="advanced" title="Advanced Properties" />
         {openSections.advanced && (
           <div className="px-3.5 pb-4 space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">Auto Fit Scope</span>
-                <select
-                  value={typ.autoFitScope || 'stanza'}
-                  onChange={(e) =>
-                    onUpdateTypography({
-                      autoFitScope: e.target.value as NonNullable<TypographyConfig['autoFitScope']>,
-                    })
-                  }
-                  className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100"
-                >
-                  <option value="stanza">Per Bait</option>
-                  <option value="song">Seluruh Lagu</option>
-                  <option value="slide">Per Slide</option>
-                </select>
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">Teks Panjang</span>
-                <select
-                  value={typ.longTextPolicy}
-                  onChange={(e) =>
-                    onUpdateTypography({ longTextPolicy: e.target.value as LongTextPolicy })
-                  }
-                  className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100"
-                >
-                  <option value="shrink_then_split">Shrink &amp; Split</option>
-                  <option value="auto_split">Auto Split</option>
-                  <option value="wrap_two_lines">Wrap 2 Baris</option>
-                </select>
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">Jarak Baris (px)</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={64}
-                  value={typ.lineSpacingPx ?? 0}
-                  onChange={(e) =>
-                    onUpdateTypography({ lineSpacingPx: Math.max(0, Number(e.target.value) || 0) })
-                  }
-                  className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">Maks Baris</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={8}
-                  value={typ.maxLines ?? 4}
-                  onChange={(e) =>
-                    onUpdateTypography({
-                      maxLines: Math.min(8, Math.max(1, Number(e.target.value) || 4)),
-                    })
-                  }
-                  className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
-                />
-              </label>
-            </div>
+            {!isVip && (
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-slate-400">Auto Fit Scope</span>
+                  <select
+                    value={typ.autoFitScope || 'stanza'}
+                    onChange={(e) =>
+                      onUpdateTypography({
+                        autoFitScope: e.target.value as NonNullable<TypographyConfig['autoFitScope']>,
+                      })
+                    }
+                    className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100"
+                  >
+                    <option value="stanza">Per Bait</option>
+                    <option value="song">Seluruh Lagu</option>
+                    <option value="slide">Per Slide</option>
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-slate-400">Teks Panjang</span>
+                  <select
+                    value={typ.longTextPolicy}
+                    onChange={(e) =>
+                      onUpdateTypography({ longTextPolicy: e.target.value as LongTextPolicy })
+                    }
+                    className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100"
+                  >
+                    <option value="shrink_then_split">Shrink &amp; Split</option>
+                    <option value="auto_split">Auto Split</option>
+                    <option value="wrap_two_lines">Wrap 2 Baris</option>
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-slate-400">Jarak Baris (px)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={64}
+                    value={typ.lineSpacingPx ?? 0}
+                    onChange={(e) =>
+                      onUpdateTypography({ lineSpacingPx: Math.max(0, Number(e.target.value) || 0) })
+                    }
+                    className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-slate-400">Maks Baris</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={8}
+                    value={typ.maxLines ?? 4}
+                    onChange={(e) =>
+                      onUpdateTypography({
+                        maxLines: Math.min(8, Math.max(1, Number(e.target.value) || 4)),
+                      })
+                    }
+                    className="w-full h-8 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
+                  />
+                </label>
+              </div>
+            )}
 
             <label className="block space-y-1">
               <span className="text-[11px] text-slate-400">Mode Performa Render</span>

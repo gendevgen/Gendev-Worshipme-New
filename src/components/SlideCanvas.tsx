@@ -2005,32 +2005,32 @@ export const SlideCanvas = React.memo(function SlideCanvas({
   const lockedSizeTarget = isFillMode
     ? null
     : typography.manualFontSize && typography.manualFontSize > 0
-    ? Math.min(300, Math.max(24, typography.manualFontSize))
+    ? Math.min(400, Math.max(24, typography.manualFontSize))
     : typography.lockFontSize ||
       isConsistentMode ||
       typography.textScalingMode === 'fixed' ||
       typography.textScalingMode === 'shrink'
-    ? Math.min(300, Math.max(24, typography.maxFontSize))
+    ? Math.min(400, Math.max(24, typography.maxFontSize))
     : null;
 
   const layout = useMemo(() => {
     const effectiveTyp: TypographyConfig = isTwoWordsProgressive
       ? {
           ...typography,
-          maxFontSize: lockedSizeTarget ?? (isFillMode ? 300 : Math.min(300, typography.maxFontSize)),
+          maxFontSize: lockedSizeTarget ?? (isFillMode ? 400 : Math.min(400, typography.maxFontSize)),
           minFontSize: Math.max(24, Math.min(typography.minFontSize, 40)),
           safeAreaPaddingPct: Math.min(typography.safeAreaPaddingPct ?? 4, 6),
         }
       : isProgressiveDualLine
       ? {
           ...typography,
-          maxFontSize: lockedSizeTarget ?? Math.min(300, typography.maxFontSize),
+          maxFontSize: lockedSizeTarget ?? Math.min(400, typography.maxFontSize),
           minFontSize: Math.max(24, Math.min(typography.minFontSize, 40)),
           safeAreaPaddingPct: Math.min(typography.safeAreaPaddingPct ?? 4, 6),
         }
       : {
           ...typography,
-          maxFontSize: Math.min(300, Math.max(24, typography.maxFontSize || 84)),
+          maxFontSize: Math.min(400, Math.max(24, typography.maxFontSize || 84)),
           manualFontSize: lockedSizeTarget,
         };
 
@@ -2092,7 +2092,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
       progressivePair.previewLine,
       {
         ...typography,
-        maxFontSize: lockedSizeTarget ?? Math.min(300, typography.maxFontSize),
+        maxFontSize: lockedSizeTarget ?? Math.min(400, typography.maxFontSize),
         minFontSize: Math.max(24, Math.min(typography.minFontSize ?? 36, 40)),
         safeAreaPaddingPct: Math.min(typography.safeAreaPaddingPct ?? 4, 6),
         manualFontSize: lockedSizeTarget,
@@ -3588,7 +3588,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
 
             const bracketArm = Math.max(10, Math.round(44 * textScale));
             const bracketThick = Math.max(2, Math.round(5 * textScale));
-            const resolvedMaxWidthPct = Math.min(100, Math.max(50, typography.maxWidthPct ?? 100));
+            const resolvedMaxWidthPct = Math.min(100, Math.max(30, typography.maxWidthPct ?? 100));
             const activeFrameStyle: React.CSSProperties = {
               boxSizing: 'border-box',
               minWidth: 0,
@@ -4015,9 +4015,13 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                       style={{
                         marginTop: `${Math.max(4, Math.round(28 * textScale))}px`,
                         rowGap: `${Math.max(1, Math.round(6 * textScale))}px`,
-                        transform: typography.customLayoutZones?.[typography.displayMode]?.secondaryOffsetYPct
-                          ? `translateY(${typography.customLayoutZones[typography.displayMode]!.secondaryOffsetYPct!}%)`
-                          : undefined,
+                        transform: (() => {
+                          const z = typography.customLayoutZones?.[typography.displayMode];
+                          const sx = z?.secondaryOffsetXPct ?? 0;
+                          const sy = z?.secondaryOffsetYPct ?? 0;
+                          if (!sx && !sy) return undefined;
+                          return `translate(${sx}%, ${sy}%)`;
+                        })(),
                       }}
                     >
                       {twoWordsData.previewLines.map((nextLn, i) => (

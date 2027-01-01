@@ -190,12 +190,12 @@ function sanitizeMotionConfig(raw: unknown): Partial<MotionEngineConfig> | undef
 
 function sanitizeTypographyForImport(raw: unknown): TypographyConfig {
   const src = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-  const maxFontSize = Math.min(300, Math.max(24, Math.round(Number(src.maxFontSize) || 84)));
+  const maxFontSize = Math.min(400, Math.max(24, Math.round(Number(src.maxFontSize) || 84)));
   const minFontSize = Math.min(maxFontSize, Math.max(24, Math.round(Number(src.minFontSize) || 44)));
   const manualFontSize =
     src.manualFontSize === null
       ? null
-      : Math.min(300, Math.max(24, Math.round(Number(src.manualFontSize) || maxFontSize)));
+      : Math.min(400, Math.max(24, Math.round(Number(src.manualFontSize) || maxFontSize)));
   const fontFamily =
     typeof src.fontFamily === 'string' && VALID_FONTS.has(src.fontFamily.trim())
       ? src.fontFamily.trim()
@@ -276,10 +276,20 @@ function sanitizeTypographyForImport(raw: unknown): TypographyConfig {
     if (
       key === 'vipLine1Scale' ||
       key === 'vipLine2Scale' ||
-      key === 'vipOffsetY'
+      key === 'vipOffsetY' ||
+      key === 'vipLine1OffsetX' ||
+      key === 'vipLine1OffsetY' ||
+      key === 'vipLine2OffsetX' ||
+      key === 'vipLine2OffsetY' ||
+      key === 'vipLine1WidthPct' ||
+      key === 'vipLine2WidthPct' ||
+      key === 'vipLine1RotateDeg' ||
+      key === 'vipLine2RotateDeg'
     ) {
       const n = Number(val);
       if (Number.isFinite(n)) extraTypProps[key] = n;
+    } else if (key === 'vipHideLine1' || key === 'vipHideLine2') {
+      extraTypProps[key] = Boolean(val);
     } else if (
       (key === 'vipSecondaryColor' || key === 'vipBandColor') &&
       typeof val === 'string' &&
@@ -323,7 +333,7 @@ function sanitizeTypographyForImport(raw: unknown): TypographyConfig {
         : 'stanza',
     lineHeight: Number.isFinite(lineHeightRaw) ? Math.min(1.85, Math.max(0.88, lineHeightRaw)) : 1.15,
     lineSpacingPx: Number.isFinite(lineSpacingRaw) ? Math.min(80, Math.max(-12, Math.round(lineSpacingRaw))) : 0,
-    maxWidthPct: Number.isFinite(maxWidthRaw) ? Math.min(100, Math.max(50, Math.round(maxWidthRaw))) : 92,
+    maxWidthPct: Number.isFinite(maxWidthRaw) ? Math.min(100, Math.max(30, Math.round(maxWidthRaw))) : 92,
     maxLines: Number.isFinite(maxLinesRaw) ? Math.min(8, Math.max(1, Math.round(maxLinesRaw))) : 4,
     textColor: sanitizeHexColor(src.textColor, '#FFFFFF'),
     accentColor: sanitizeHexColor(src.accentColor, '#FDE68A'),
