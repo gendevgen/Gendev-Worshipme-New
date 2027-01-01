@@ -2326,6 +2326,31 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
           : {}),
       });
 
+      // Bible items have their own dedicated Bible Theme (bibleTypography) and must NEVER follow Song themes
+      if (it.type === 'bible') {
+        return {
+          ...it,
+          themeId: undefined,
+          playlistThemeOverride: false,
+          customTypography: undefined,
+          backgroundType: DEFAULT_BIBLE_TYPOGRAPHY.backgroundType || 'image',
+          backgroundUrl: DEFAULT_BIBLE_TYPOGRAPHY.backgroundUrl,
+          motionPreset: undefined,
+          motionConfig: undefined,
+          customMotionPalette: undefined,
+          backgroundColor: undefined,
+          slides: (it.slides || []).map((sl) => ({
+            ...sl,
+            backgroundType: undefined,
+            backgroundUrl: undefined,
+            motionPreset: undefined,
+            motionConfig: undefined,
+            customMotionPalette: undefined,
+            backgroundColor: undefined,
+          })),
+        };
+      }
+
       // Media items must retain their actual video/image/audio source URL rather than replacing it with theme backdrop
       if (it.type === 'media') {
         return {
@@ -3335,10 +3360,15 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
       });
 
       let appliedCount = 0;
+      let skippedBibleCount = 0;
       let singleTitle = '';
       const updatedMap = new Map<string, PlaylistItem>();
       const nextPl = playlist.map((it) => {
         if (!idSet.has(it.id)) return it;
+        if (it.type === 'bible') {
+          skippedBibleCount += 1;
+          return it;
+        }
         appliedCount += 1;
         singleTitle = it.title;
         const styled: PlaylistItem = {
@@ -3349,7 +3379,12 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
         return styled;
       });
 
-      if (appliedCount === 0) return;
+      if (appliedCount === 0) {
+        if (skippedBibleCount > 0) {
+          notify('Tema Alkitab terpisah dari Tema Lagu — ubah di Tab Alkitab atau Pengaturan > Gaya Teks Khusus Alkitab.');
+        }
+        return;
+      }
       await setPlaylistAndSync(nextPl);
 
       // Keep Preview synced immediately if one of the updated items is currently in Preview
@@ -3454,6 +3489,31 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
           };
           restoredMap.set(it.id, restoredSched);
           return restoredSched;
+        }
+        if (it.type === 'bible') {
+          const restoredBible: PlaylistItem = {
+            ...it,
+            themeId: undefined,
+            playlistThemeOverride: false,
+            customTypography: undefined,
+            backgroundType: DEFAULT_BIBLE_TYPOGRAPHY.backgroundType || 'image',
+            backgroundUrl: DEFAULT_BIBLE_TYPOGRAPHY.backgroundUrl,
+            motionPreset: undefined,
+            motionConfig: undefined,
+            customMotionPalette: undefined,
+            backgroundColor: undefined,
+            slides: (it.slides || []).map((sl) => ({
+              ...sl,
+              backgroundType: undefined,
+              backgroundUrl: undefined,
+              motionPreset: undefined,
+              motionConfig: undefined,
+              customMotionPalette: undefined,
+              backgroundColor: undefined,
+            })),
+          };
+          restoredMap.set(it.id, restoredBible);
+          return restoredBible;
         }
         if (it.type === 'media') {
           const restoredMedia: PlaylistItem = {
@@ -3573,9 +3633,14 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
         notifySafeLiveHeld(
           'Mode Aman Ibadah: Gaya Alkitab hanya berubah di Preview. Klik "Kirim Gaya ke Live" jika siap.'
         );
+      } else if (
+        !liveStateRef.current.isLiveLocked &&
+        (liveStateRef.current.bibleTypography || liveStateRef.current.item?.type === 'bible')
+      ) {
+        await updateLive({ bibleTypography: nextBibleTyp });
       }
     },
-    [markSafeLivePendingChange, notifySafeLiveHeld, settings, updateSettings]
+    [markSafeLivePendingChange, notifySafeLiveHeld, settings, updateLive, updateSettings]
   );
 
   const saveBibleTheme = useCallback(
@@ -3606,9 +3671,17 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
         },
         { silent: true }
       );
+      if (
+        shouldApply &&
+        !safeLiveGuardActiveRef.current &&
+        !liveStateRef.current.isLiveLocked &&
+        (liveStateRef.current.bibleTypography || liveStateRef.current.item?.type === 'bible')
+      ) {
+        await updateLive({ bibleTypography: normalizedConfig });
+      }
       notify(`Tema Alkitab "${preparedTheme.name}" tersimpan.`);
     },
-    [notify, settings, updateSettings]
+    [notify, settings, updateLive, updateSettings]
   );
 
   const deleteBibleTheme = useCallback(
@@ -3627,9 +3700,18 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
         },
         { silent: true }
       );
+      if (
+        activeDeleted &&
+        fallbackConfig &&
+        !safeLiveGuardActiveRef.current &&
+        !liveStateRef.current.isLiveLocked &&
+        (liveStateRef.current.bibleTypography || liveStateRef.current.item?.type === 'bible')
+      ) {
+        await updateLive({ bibleTypography: fallbackConfig });
+      }
       notify('Tema Alkitab kustom dihapus.');
     },
-    [notify, settings, updateSettings]
+    [notify, settings, updateLive, updateSettings]
   );
 
   const resetBuiltInBibleTheme = useCallback(
@@ -3639,17 +3721,27 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
       const original = getBibleThemeById(nextMerged, themeId);
       if (!original) return;
       const isCurrent = settings.bibleTypography?.themeId === themeId;
+      const nextBibleTyp = isCurrent ? { ...original.config } : settings.bibleTypography;
       await updateSettings(
         {
           ...settings,
           customBibleThemes: nextCustom,
-          bibleTypography: isCurrent ? { ...original.config } : settings.bibleTypography,
+          bibleTypography: nextBibleTyp,
         },
         { silent: true }
       );
+      if (
+        isCurrent &&
+        nextBibleTyp &&
+        !safeLiveGuardActiveRef.current &&
+        !liveStateRef.current.isLiveLocked &&
+        (liveStateRef.current.bibleTypography || liveStateRef.current.item?.type === 'bible')
+      ) {
+        await updateLive({ bibleTypography: nextBibleTyp });
+      }
       notify(`Tema Alkitab "${original.name}" dikembalikan ke setelan bawaan.`);
     },
-    [notify, settings, updateSettings]
+    [notify, settings, updateLive, updateSettings]
   );
 
   const openSettingsSection = useCallback((section: string) => {

@@ -121,6 +121,8 @@ export const KNOWN_TYPOGRAPHY_KEYS = new Set<string>([
   'vipLine2RotateDeg',
   'vipHideLine1',
   'vipHideLine2',
+  'opticalFitEnabled',
+  'autoSafeGuard',
   'layoutPresetId',
   'customLayoutZones',
   'backgroundPosition',

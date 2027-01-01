@@ -21,12 +21,15 @@ import { api } from '@/src/services/api';
 import { isTauriDesktop, saveFileToTauriStorage } from '@/src/services/platform';
 import { savePersistentMediaFromFile } from '@/src/utils/persistentMediaDb';
 import {
+  EXAMPLE_THEME_LYRICS,
+  computeOptimalFitPatchForSlide,
   computeSlideAwareLayout,
   generateSlidesFromLyrics,
   resolveDesignResolution,
+  splitLongStanzasSmartly,
 } from '@/src/utils/dynamicLyrics';
 import { TYPOGRAPHY_STYLE_LIBRARY } from '@/src/utils/typographyLibrary';
-import { getVipPreviewSlide, isVipFourEffect, isVipFourTheme } from '@/src/utils/vipFourThemes';
+import { isVipFourEffect, isVipFourTheme } from '@/src/utils/vipFourThemes';
 import {
   downloadThemeJsonFile,
   exportThemeToJson,
@@ -56,8 +59,7 @@ import {
 } from './editor/UnifiedEditorCanvasStage';
 import { UnifiedEditorRightInspector } from './editor/UnifiedEditorRightInspector';
 
-const DEFAULT_SAMPLE_LYRICS =
-  'Ku tahu Tuhan pasti buka jalan\nKasih setia-Mu tak pernah berubah\nEngkau Allah yang besar dan mulia\nSegala pujian hanya bagi-Mu';
+const DEFAULT_SAMPLE_LYRICS = EXAMPLE_THEME_LYRICS;
 
 interface EditorSnapshot {
   theme: WorshipTheme;
@@ -171,8 +173,7 @@ export function UnifiedVisualEditorModal({
     setHiddenLayers({});
     setSelectedLayers(isVipFourEffect(t.typography.textEffect) ? ['vip_line1'] : ['primary']);
 
-    const vipSample = getVipPreviewSlide(t.typography.textEffect)?.text;
-    setSampleLyrics(vipSample || DEFAULT_SAMPLE_LYRICS);
+    setSampleLyrics(DEFAULT_SAMPLE_LYRICS);
   }, [open, initialMode, initialTheme, initialSong]);
 
   const snapshot = history.present;
@@ -392,8 +393,8 @@ export function UnifiedVisualEditorModal({
             {
               id: 'unified-fallback',
               label: 'Preview',
-              text: activeLyricsSource.trim() || 'Yesus Kristus Sumber Harapanku',
-              lines: [activeLyricsSource.trim() || 'Yesus Kristus Sumber Harapanku'],
+              text: activeLyricsSource.trim() || 'Dari semula tlah Kau tetapkan\nHidupku dalam tanganMu dalam rencanaMu Tuhan',
+              lines: [activeLyricsSource.trim() || 'Dari semula tlah Kau tetapkan\nHidupku dalam tanganMu dalam rencanaMu Tuhan'],
             },
           ];
 
@@ -444,6 +445,43 @@ export function UnifiedVisualEditorModal({
       designDims.height
     );
   }, [activeSlide, slides, theme.typography, designDims.width, designDims.height]);
+
+  const activeRawLines = (activeSlide?.text || '')
+    .split(/\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const activeWordCount = (activeSlide?.text || '').trim().split(/\s+/).filter(Boolean).length;
+  const suggestSplit =
+    activeRawLines.length >= 3 ||
+    activeWordCount >= 14 ||
+    ('lines' in computedLayout && Array.isArray(computedLayout.lines) && computedLayout.lines.length >= 4);
+
+  const handleFitToMargin = useCallback(() => {
+    const patch = computeOptimalFitPatchForSlide(
+      activeSlide?.text || '',
+      theme.typography,
+      designDims,
+      slides
+    );
+    handleUpdateTypography(patch);
+    showMsg('Teks & ukuran disesuaikan bersih ke dalam batas margin aman.');
+  }, [activeSlide?.text, theme.typography, designDims, slides, handleUpdateTypography, showMsg]);
+
+  const handleSmartSplitLyrics = useCallback(() => {
+    const source = mode === 'song' && songDraft ? songDraft.rawLyrics || '' : sampleLyrics;
+    const res = splitLongStanzasSmartly(source);
+    if (!res.changed) {
+      showMsg('Susunan bait lirik sudah ringkas (maksimal 2 baris per slide).');
+      return;
+    }
+    if (mode === 'song' && songDraft) {
+      handleUpdateSongDraft({ rawLyrics: res.lyrics });
+    } else {
+      setSampleLyrics(res.lyrics);
+    }
+    setSlideIndex(0);
+    showMsg(`${res.splitCount} bait panjang berhasil dipecah rapi per 2 baris.`);
+  }, [mode, songDraft, sampleLyrics, handleUpdateSongDraft, showMsg]);
 
   if (!open || typeof document === 'undefined') return null;
 
@@ -860,6 +898,7 @@ export function UnifiedVisualEditorModal({
                 : undefined
             }
             canDeleteTheme={canDeleteTheme}
+            onSmartSplitLyrics={handleSmartSplitLyrics}
             onNotify={showMsg}
           />
         )}
@@ -875,6 +914,7 @@ export function UnifiedVisualEditorModal({
           designDims={designDims}
           computedFontSize={computedLayout.fontSize}
           overflowsMinFont={computedLayout.overflowsMinFont}
+          suggestSplit={suggestSplit}
           zoomPct={zoomPct}
           showGrid={showGrid}
           snapEnabled={snapEnabled}
@@ -888,6 +928,8 @@ export function UnifiedVisualEditorModal({
           onSelectLayer={handleSelectLayer}
           onUpdateTypography={handleUpdateTypography}
           onCommitHistorySnapshot={handleCommitHistorySnapshot}
+          onFitToMargin={handleFitToMargin}
+          onSmartSplitLyrics={handleSmartSplitLyrics}
         />
 
         {!previewOnly && (
@@ -909,6 +951,7 @@ export function UnifiedVisualEditorModal({
             onUpdateUnknownTypographyKey={(k, v) => handleUpdateUnknownKey('typography', k, v)}
             onApplyTypographyStyle={handleApplyTypographyStyle}
             onReplayAnimation={() => setAnimNonce((n) => n + 1)}
+            onFitToMargin={handleFitToMargin}
           />
         )}
       </div>

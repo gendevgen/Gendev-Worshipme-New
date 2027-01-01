@@ -354,6 +354,10 @@ export interface TypographyConfig {
   vipLine2RotateDeg?: number;
   vipHideLine1?: boolean;
   vipHideLine2?: boolean;
+  /** Keep font height tall & uniform by subtly condensing horizontal width/tracking before shrinking */
+  opticalFitEnabled?: boolean;
+  /** Clamp and auto-fit text items inside safe projector margins so glyphs never clip off-screen */
+  autoSafeGuard?: boolean;
   /** Optional Unified Visual Editor layout separation (Theme identity vs Layout zones vs Lyrics mode) */
   layoutPresetId?: string;
   customLayoutZones?: Partial<Record<LyricsDisplayMode, LyricLayoutZoneConfig>>;

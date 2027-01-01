@@ -227,6 +227,7 @@ import type {
   BibleBookmark,
   BibleHistoryItem,
   BibleImportValidationReport,
+  BibleTypographyConfig,
   BibleVerse,
   BibleVersion,
   LyricsDisplayMode,
@@ -363,10 +364,10 @@ const MEDIA_CATEGORIES: Array<'Semua' | MediaCategory> = [
 
 const THEME_PREVIEW_SLIDE = {
   id: 'theme-card-sample',
-  label: 'Motion Lyric',
+  label: 'Chorus · Smua Baik',
   sectionType: 'chorus' as const,
-  text: 'YESUS KAU\nKEKUATAN\nDI HIDUPKU',
-  lines: ['YESUS KAU', 'KEKUATAN', 'DI HIDUPKU'],
+  text: 'Smua baik.. Smua baik..\nSegala yang tlah Kau perbuat\ndi dalam hidupku',
+  lines: ['Smua baik.. Smua baik..', 'Segala yang tlah Kau perbuat', 'di dalam hidupku'],
 };
 
 interface ThemeGalleryCardProps {
@@ -768,6 +769,7 @@ const PlaylistThumbImg = React.memo(function PlaylistThumbImg({
   fallback,
   themes,
   defaultTheme,
+  bibleTypography,
   songThemeMap,
   mediaThumbnailMap,
 }: {
@@ -775,6 +777,7 @@ const PlaylistThumbImg = React.memo(function PlaylistThumbImg({
   fallback: string;
   themes?: WorshipTheme[];
   defaultTheme?: WorshipTheme;
+  bibleTypography?: BibleTypographyConfig;
   songThemeMap?: Record<string, string>;
   mediaThumbnailMap?: Map<string, string>;
 }) {
@@ -784,10 +787,11 @@ const PlaylistThumbImg = React.memo(function PlaylistThumbImg({
       resolvePlaylistThumbDescriptor(item, {
         themes,
         defaultTheme,
+        bibleTypography,
         songThemeMap,
         mediaThumbnailMap,
       }),
-    [item, themes, defaultTheme, songThemeMap, mediaThumbnailMap]
+    [item, themes, defaultTheme, bibleTypography, songThemeMap, mediaThumbnailMap]
   );
 
   const imgCandidate =
@@ -2587,6 +2591,10 @@ export function EasyWorshipConsole() {
       autoFitFullScreen: themeScalingMode === 'fill',
     };
     if (target === 'preview') {
+      if (previewState.item?.type === 'bible') {
+        notify('Tema Alkitab terpisah dari Tema Lagu — ubah di Tab Alkitab atau Pengaturan > Gaya Teks Khusus Alkitab.');
+        return;
+      }
       clearTemporaryTypographyFlag();
       const mergedTyp: TypographyConfig = resolvedThemeTyp;
       if (previewState.item) {
@@ -2610,6 +2618,13 @@ export function EasyWorshipConsole() {
       notify(`Tema "${t.name}" diterapkan ke Preview.`);
       setPreviewAnimNonce((n) => n + 1);
     } else if (target === 'live') {
+      if (
+        (safeLiveGuardActive && previewState.item?.type === 'bible') ||
+        (!safeLiveGuardActive && liveState.item?.type === 'bible')
+      ) {
+        notify('Tema Alkitab terpisah dari Tema Lagu — ubah di Tab Alkitab atau Pengaturan > Gaya Teks Khusus Alkitab.');
+        return;
+      }
       clearTemporaryTypographyFlag();
       if (safeLiveGuardActive) {
         const mergedTyp: TypographyConfig = resolvedThemeTyp;
@@ -4689,6 +4704,7 @@ export function EasyWorshipConsole() {
                         fallback="/src/assets/images/bg_worship_light_rays_1795844114752.jpg"
                         themes={themes}
                         defaultTheme={defaultTheme}
+                        bibleTypography={settings.bibleTypography}
                         songThemeMap={settings.songThemeMap}
                         mediaThumbnailMap={mediaThumbnailMap}
                       />
@@ -8939,14 +8955,12 @@ export function EasyWorshipConsole() {
                               slide={biblePreviewSlide}
                               peerSlides={biblePreviewItem?.slides}
                               nextSlideText={bibleNextPreviewSlide?.text ?? null}
-                              fallbackBackgroundUrl={biblePreviewItem?.backgroundUrl ?? defaultTheme?.backgroundUrl}
-                              fallbackBackgroundType={biblePreviewItem?.backgroundType ?? defaultTheme?.backgroundType}
-                              fallbackMotionPreset={biblePreviewItem?.motionPreset ?? defaultTheme?.motionPreset}
-                              fallbackMotionConfig={biblePreviewItem?.motionConfig ?? defaultTheme?.motionConfig}
-                              fallbackCustomMotionPalette={
-                                biblePreviewItem?.customMotionPalette ?? defaultTheme?.customMotionPalette
-                              }
-                              fallbackBackgroundColor={biblePreviewItem?.backgroundColor ?? defaultTheme?.backgroundColor}
+                              fallbackBackgroundUrl={biblePreviewItem?.backgroundUrl}
+                              fallbackBackgroundType={biblePreviewItem?.backgroundType}
+                              fallbackMotionPreset={biblePreviewItem?.motionPreset}
+                              fallbackMotionConfig={biblePreviewItem?.motionConfig}
+                              fallbackCustomMotionPalette={biblePreviewItem?.customMotionPalette}
+                              fallbackBackgroundColor={biblePreviewItem?.backgroundColor}
                               typography={previewState.typography}
                               bibleTypography={settings.bibleTypography}
                               isBlackScreen={!biblePreviewItem && liveState.isBlackScreen}
@@ -11355,6 +11369,7 @@ export function EasyWorshipConsole() {
                                 fallback="/src/assets/images/bg_worship_light_rays_1795844114752.jpg"
                                 themes={themes}
                                 defaultTheme={defaultTheme}
+                                bibleTypography={settings.bibleTypography}
                                 songThemeMap={settings.songThemeMap}
                                 mediaThumbnailMap={mediaThumbnailMap}
                               />
@@ -11602,6 +11617,7 @@ export function EasyWorshipConsole() {
                               fallback="/src/assets/images/bg_worship_light_rays_1795844114752.jpg"
                               themes={themes}
                               defaultTheme={defaultTheme}
+                              bibleTypography={settings.bibleTypography}
                               songThemeMap={settings.songThemeMap}
                               mediaThumbnailMap={mediaThumbnailMap}
                             />

@@ -257,4 +257,68 @@ describe('playlistThumb', () => {
     expect(desc.backdropKind).toBe('motion_engine2');
     expect(desc.themeSwatch?.themeName).toBe('Aurora Worship');
   });
+
+  it('always uses dedicated bibleTypography for bible items instead of song defaultTheme or leaked themeId', () => {
+    const songVipTheme = makeTheme({
+      id: 'theme-vip-1-ribbon',
+      name: 'VIP 1 — Pita Kapsul',
+      backgroundType: 'image',
+      backgroundUrl: '/src/assets/images/natal_betlehem_star_1797236499471.jpg',
+    });
+    const bibleItem = makeItem({
+      type: 'bible',
+      themeId: songVipTheme.id,
+      playlistThemeOverride: true,
+      backgroundType: 'image',
+      backgroundUrl: '/src/assets/images/natal_betlehem_star_1797236499471.jpg',
+    });
+
+    const defaultDesc = resolvePlaylistThumbDescriptor(bibleItem, {
+      themes: [songVipTheme],
+      defaultTheme: songVipTheme,
+    });
+    expect(defaultDesc.kind).toBe('image');
+    expect(defaultDesc.imageUrl).toBe('/src/assets/images/bg_worship_ocean_calm_1795844116168.jpg');
+    expect(defaultDesc.themeName).toBe('Tema Alkitab');
+    expect(defaultDesc.hasCustomTheme).toBe(false);
+
+    const katedralDesc = resolvePlaylistThumbDescriptor(bibleItem, {
+      themes: [songVipTheme],
+      defaultTheme: songVipTheme,
+      bibleTypography: {
+        ...DEFAULT_TYPOGRAPHY,
+        themeId: 'bible-theme-katedral-emas',
+        fontFamily: 'Playfair Display',
+        fontWeight: 700,
+        fontSize: 96,
+        minFontSize: 44,
+        referenceFontSize: 46,
+        sizingMode: 'uniform',
+        autoFitFullScreen: false,
+        lockFontSize: true,
+        manualFontSize: 96,
+        textColor: '#FFFBEB',
+        referenceColor: '#FACC15',
+        referencePosition: 'top',
+        textAlign: 'center',
+        verticalAlign: 'middle',
+        lineHeight: 1.32,
+        textShadow: true,
+        textOutline: false,
+        outlineColor: '#000000',
+        textBackgroundOpacity: 0.34,
+        backgroundOverlayOpacity: 0.28,
+        safeAreaPaddingPct: 5,
+        uppercase: false,
+        textAnimation: 'fade_up',
+        backgroundUrl: '/src/assets/images/bg_worship_golden_sky_1795844115592.jpg',
+        backgroundType: 'motion',
+        motionPreset: 'midnight_gold_dust',
+        backgroundColor: '#0c0904',
+      },
+    });
+    expect(katedralDesc.kind).toBe('motion_palette');
+    expect(katedralDesc.motionPreset).toBe('midnight_gold_dust');
+    expect(katedralDesc.themeName).toBe('Tema Alkitab');
+  });
 });

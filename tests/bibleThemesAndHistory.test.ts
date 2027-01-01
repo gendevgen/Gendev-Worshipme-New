@@ -157,6 +157,27 @@ describe('Editable, Creatable & Resettable Bible Themes', () => {
     expect(restoredBuiltIn?.name).toBe(basePreset.name);
     expect(restoredBuiltIn?.config.fontFamily).toBe(basePreset.config.fontFamily);
   });
+
+  it('never misclassifies scripture slides containing colons as roster schedules', async () => {
+    const { looksLikeRosterSlide, isStructuredScheduleSlide } = await import(
+      '../src/utils/scheduleSlides'
+    );
+    const scriptureWithColons: SlideContent = {
+      id: 'bible-colons',
+      label: 'Ulangan 6:4-6',
+      sectionType: 'scripture',
+      reference: 'Ulangan 6:4-6',
+      text: 'Dengarlah, hai Israel: TUHAN itu Allah kita,\nKasihilah TUHAN: dengan segenap hatimu\nFirman ini: haruslah engkau ajarkan',
+      lines: [
+        'Dengarlah, hai Israel: TUHAN itu Allah kita,',
+        'Kasihilah TUHAN: dengan segenap hatimu',
+        'Firman ini: haruslah engkau ajarkan',
+      ],
+    };
+
+    expect(looksLikeRosterSlide(scriptureWithColons)).toBe(false);
+    expect(isStructuredScheduleSlide(scriptureWithColons)).toBe(false);
+  });
 });
 
 describe('Bible Search History API (Record, Deduplicate, Delete & Clear)', () => {

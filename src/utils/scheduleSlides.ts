@@ -479,6 +479,7 @@ export function parseRosterContent(rawText: string, fallbackHeading = ''): Parse
 export function looksLikeRosterSlide(slide?: SlideContent | null): boolean {
   if (!slide) return false;
   if (slide.sectionType === 'roster') return true;
+  if (slide.sectionType === 'scripture') return false;
   const parsed = parseRosterContent(slide.text || '', slide.label || '');
   return parsed.rows.length >= 3;
 }

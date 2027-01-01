@@ -67,6 +67,7 @@ import { useWorshipStore } from '@/src/stores/useWorshipStore';
 import { api } from '@/src/services/api';
 import {
   DEFAULT_TYPOGRAPHY,
+  EXAMPLE_THEME_LYRICS,
   computeSlideAwareLayout,
   generateSlidesFromLyrics,
   resolveDesignResolution,
@@ -140,8 +141,7 @@ const EASING_OPTIONS: Array<{ id: TextAnimationEasing; label: string }> = [
   { id: 'linear', label: 'Linear' },
 ];
 
-const DEFAULT_SAMPLE_LYRICS =
-  'Ku tahu Tuhan pasti buka jalan\nKasih setia-Mu tak pernah berubah\nEngkau Allah yang besar dan mulia\nSegala pujian hanya bagi-Mu';
+const DEFAULT_SAMPLE_LYRICS = EXAMPLE_THEME_LYRICS;
 
 const LEGACY_MOTION_PRESETS = MOTION_BACKDROP_PRESETS.filter(
   (p) => !isMotionEngine2Preset(p.id)

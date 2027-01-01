@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Lock,
+  Maximize2,
   Minus,
   Plus,
   RotateCcw,
@@ -102,6 +103,7 @@ interface UnifiedEditorRightInspectorProps {
   onUpdateUnknownTypographyKey: (key: string, rawValue: string) => void;
   onApplyTypographyStyle: (styleId: TypographyStyleId) => void;
   onReplayAnimation: () => void;
+  onFitToMargin?: () => void;
 }
 
 export function UnifiedEditorRightInspector({
@@ -117,6 +119,7 @@ export function UnifiedEditorRightInspector({
   onUpdateUnknownTypographyKey,
   onApplyTypographyStyle,
   onReplayAnimation,
+  onFitToMargin,
 }: UnifiedEditorRightInspectorProps) {
   const [openSections, setOpenSections] = useState<Record<InspectorSectionId, boolean>>({
     position: true,
@@ -621,34 +624,67 @@ export function UnifiedEditorRightInspector({
               </>
             )}
 
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateTypography(
-                  isVip
-                    ? {
-                        vipOffsetY: 0,
-                        vipLine1Scale: 1,
-                        vipLine2Scale: 1,
-                        vipLine1OffsetX: 0,
-                        vipLine1OffsetY: 0,
-                        vipLine2OffsetX: 0,
-                        vipLine2OffsetY: 0,
-                        vipLine1WidthPct: undefined,
-                        vipLine2WidthPct: undefined,
-                        vipLine1RotateDeg: 0,
-                        vipLine2RotateDeg: 0,
-                        vipHideLine1: false,
-                        vipHideLine2: false,
-                        maxWidthPct: 94,
-                      }
-                    : { offsetX: 0, offsetY: 0, maxWidthPct: 92 }
-                )
-              }
-              className="w-full h-7 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-300 inline-flex items-center justify-center gap-1"
-            >
-              <RotateCcw className="h-3 w-3" /> Reset Posisi
-            </button>
+            {/* Optical Fit & Safe Margin Guard switches */}
+            <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+              <label className="flex items-center justify-between gap-2 text-[11px] text-slate-300 cursor-pointer">
+                <span>Optical Fit (Tinggi Besar)</span>
+                <input
+                  type="checkbox"
+                  checked={typ.opticalFitEnabled !== false}
+                  onChange={(e) => onUpdateTypography({ opticalFitEnabled: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-indigo-500 rounded"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-2 text-[11px] text-slate-300 cursor-pointer">
+                <span>Pagar Margin Aman</span>
+                <input
+                  type="checkbox"
+                  checked={typ.autoSafeGuard !== false}
+                  onChange={(e) => onUpdateTypography({ autoSafeGuard: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-indigo-500 rounded"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              {onFitToMargin && (
+                <button
+                  type="button"
+                  onClick={onFitToMargin}
+                  className="h-7 rounded-md border border-indigo-500/40 bg-indigo-500/15 hover:bg-indigo-500/25 text-[11px] font-medium text-indigo-100 inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                >
+                  <Maximize2 className="h-3 w-3" /> Pas-kan Margin
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateTypography(
+                    isVip
+                      ? {
+                          vipOffsetY: 0,
+                          vipLine1Scale: 1,
+                          vipLine2Scale: 1,
+                          vipLine1OffsetX: 0,
+                          vipLine1OffsetY: 0,
+                          vipLine2OffsetX: 0,
+                          vipLine2OffsetY: 0,
+                          vipLine1WidthPct: undefined,
+                          vipLine2WidthPct: undefined,
+                          vipLine1RotateDeg: 0,
+                          vipLine2RotateDeg: 0,
+                          vipHideLine1: false,
+                          vipHideLine2: false,
+                          maxWidthPct: 94,
+                        }
+                      : { offsetX: 0, offsetY: 0, maxWidthPct: 92 }
+                  )
+                }
+                className={`${onFitToMargin ? '' : 'col-span-2 '}h-7 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-300 inline-flex items-center justify-center gap-1 whitespace-nowrap`}
+              >
+                <RotateCcw className="h-3 w-3" /> Reset Posisi
+              </button>
+            </div>
           </div>
         )}
       </section>
@@ -740,27 +776,42 @@ export function UnifiedEditorRightInspector({
             </div>
 
             {smartMode !== 'manual' && smartMode !== 'fixed' && (
-              <div className="grid grid-cols-2 gap-2">
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-slate-400">Min (px)</span>
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-slate-400">Min (px)</span>
+                    <input
+                      type="number"
+                      min={20}
+                      max={Math.min(260, typ.maxFontSize)}
+                      value={typ.minFontSize}
+                      onChange={(e) => onUpdateTypography({ minFontSize: Number(e.target.value) || 24 })}
+                      className="w-full h-7 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-slate-400">Max (px)</span>
+                    <input
+                      type="number"
+                      min={40}
+                      max={400}
+                      value={typ.maxFontSize}
+                      onChange={(e) => onUpdateTypography({ maxFontSize: Number(e.target.value) || 96 })}
+                      className="w-full h-7 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
+                    />
+                  </label>
+                </div>
+                <label className="flex items-center justify-between gap-2 text-[11px] text-slate-300 cursor-pointer">
+                  <span>Seragamkan Ukuran 1 Lagu</span>
                   <input
-                    type="number"
-                    min={20}
-                    max={Math.min(260, typ.maxFontSize)}
-                    value={typ.minFontSize}
-                    onChange={(e) => onUpdateTypography({ minFontSize: Number(e.target.value) || 24 })}
-                    className="w-full h-7 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-slate-400">Max (px)</span>
-                  <input
-                    type="number"
-                    min={40}
-                    max={400}
-                    value={typ.maxFontSize}
-                    onChange={(e) => onUpdateTypography({ maxFontSize: Number(e.target.value) || 96 })}
-                    className="w-full h-7 rounded-md border border-slate-700 bg-slate-900 px-2 font-mono text-xs tabular-nums text-slate-100"
+                    type="checkbox"
+                    checked={typ.autoFitScope === 'song'}
+                    onChange={(e) =>
+                      onUpdateTypography({
+                        autoFitScope: e.target.checked ? 'song' : 'slide',
+                      })
+                    }
+                    className="h-3.5 w-3.5 accent-indigo-500 rounded"
                   />
                 </label>
               </div>

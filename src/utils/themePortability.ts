@@ -288,7 +288,7 @@ function sanitizeTypographyForImport(raw: unknown): TypographyConfig {
     ) {
       const n = Number(val);
       if (Number.isFinite(n)) extraTypProps[key] = n;
-    } else if (key === 'vipHideLine1' || key === 'vipHideLine2') {
+    } else if (key === 'vipHideLine1' || key === 'vipHideLine2' || key === 'opticalFitEnabled' || key === 'autoSafeGuard') {
       extraTypProps[key] = Boolean(val);
     } else if (
       (key === 'vipSecondaryColor' || key === 'vipBandColor') &&

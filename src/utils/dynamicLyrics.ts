@@ -6,6 +6,20 @@ import type {
   TypographyConfig,
 } from '@/src/types';
 
+export const EXAMPLE_WORSHIP_SONG_TITLE = 'Smua Baik';
+
+export const EXAMPLE_THEME_LYRICS = `[Bait 1]
+Dari semula tlah Kau tetapkan
+Hidupku dalam tanganMu dalam rencanaMu Tuhan
+Rencana indah tlah Kau siapkan
+Bagi masa depanku yang penuh harapan
+
+[Chorus]
+Smua baik.. Smua baik..
+Segala yang tlah Kau perbuat di dalam hidupku
+Smua baik... sungguh teramat baik
+Kau jadikan hidupku berarti`;
+
 export const DEFAULT_TYPOGRAPHY: TypographyConfig = {
   fontFamily: 'Plus Jakarta Sans',
   fontWeight: 800,
@@ -853,6 +867,12 @@ export interface DynamicLayoutResult {
   lines: string[];
   overflowsMinFont: boolean;
   suggestSplit: boolean;
+  /** Subtle horizontal optical condense factor (0.84 - 1.0) keeping font height tall inside margins */
+  opticalScaleX?: number;
+  /** Subtle negative tracking delta (em) applied when condensing wide lines */
+  opticalLetterSpacingDeltaEm?: number;
+  /** Auto-tightened vertical line-height multiplier for dense 3+ line stanzas */
+  effectiveLineHeight?: number;
 }
 
 export interface TwoLineGroupLayoutResult {
@@ -865,6 +885,9 @@ export interface TwoLineGroupLayoutResult {
   overflowsMinFont: boolean;
 }
 
+const MIN_OPTICAL_SCALE_X = 0.85;
+const MAX_OPTICAL_TRACKING_DELTA_EM = -0.025;
+
 function splitBalancedTwoLines(line: string): string[] {
   const words = line.trim().split(/\s+/).filter(Boolean);
   if (words.length <= 2) return [line.trim()];
@@ -875,13 +898,69 @@ function splitBalancedTwoLines(line: string): string[] {
   for (let i = 0; i < words.length - 1; i++) {
     running += (i === 0 ? 0 : 1) + words[i].length;
     const rest = totalLen - running - 1;
-    const diff = Math.abs(running - rest);
+    // Penalize leaving a tiny 1-word trailing line when a 4+ word phrase can balance cleanly
+    const orphanPenalty = words.length >= 4 && words.length - (i + 1) === 1 ? 10 : 0;
+    const diff = Math.abs(running - rest) + orphanPenalty;
     if (diff < bestDiff) {
       bestDiff = diff;
       bestIdx = i + 1;
     }
   }
   return [words.slice(0, bestIdx).join(' '), words.slice(bestIdx).join(' ')];
+}
+
+function rebalanceWrappedChunksNoOrphan(
+  chunks: string[],
+  fitsLine: (candidate: string) => boolean
+): string[] {
+  if (chunks.length < 2) return chunks;
+  const next = [...chunks];
+  const lastIdx = next.length - 1;
+  const lastWords = next[lastIdx].split(/\s+/).filter(Boolean);
+  if (lastWords.length !== 1) return next;
+
+  const prevWords = next[lastIdx - 1].split(/\s+/).filter(Boolean);
+  // Direct pull: take last word from previous line when previous line retains >= 2 words
+  if (prevWords.length >= 3) {
+    const moved = prevWords[prevWords.length - 1];
+    const candidateLast = `${moved} ${lastWords[0]}`;
+    if (fitsLine(candidateLast)) {
+      next[lastIdx - 1] = prevWords.slice(0, -1).join(' ');
+      next[lastIdx] = candidateLast;
+      return next;
+    }
+  }
+
+  // Cascade pull across 3+ lines when line (n-2) has only 2 words
+  if (prevWords.length === 2 && lastIdx >= 2) {
+    const prev2Words = next[lastIdx - 2].split(/\s+/).filter(Boolean);
+    if (prev2Words.length >= 3) {
+      const candidatePrev = `${prev2Words[prev2Words.length - 1]} ${prevWords[0]}`;
+      const candidateLast = `${prevWords[1]} ${lastWords[0]}`;
+      if (fitsLine(candidatePrev) && fitsLine(candidateLast)) {
+        next[lastIdx - 2] = prev2Words.slice(0, -1).join(' ');
+        next[lastIdx - 1] = candidatePrev;
+        next[lastIdx] = candidateLast;
+        return next;
+      }
+    }
+  }
+
+  // Last resort: combine prev + last and split cleanly at a balanced midpoint if both halves fit & each has >= 2 words
+  const combinedTail = [...prevWords, ...lastWords];
+  if (combinedTail.length >= 4) {
+    for (let splitAt = Math.ceil(combinedTail.length / 2); splitAt >= 2; splitAt--) {
+      const a = combinedTail.slice(0, splitAt).join(' ');
+      const b = combinedTail.slice(splitAt).join(' ');
+      if (b.split(/\s+/).length >= 2 && fitsLine(a) && fitsLine(b)) {
+        next[lastIdx - 1] = a;
+        next[lastIdx] = b;
+        return next;
+      }
+    }
+  }
+
+  return next;
 }
 
 function storeLayoutCache(key: string, value: DynamicLayoutResult): DynamicLayoutResult {
@@ -903,7 +982,8 @@ export interface DynamicLayoutOptions {
 
 /**
  * Computes optimal font size so lyrics are as large and readable as possible
- * inside the safe area without breaking words or overflowing the viewport.
+ * inside the safe area without breaking words, leaving ugly 1-word orphans,
+ * or overflowing horizontal/vertical margins.
  */
 export function computeDynamicLayout(
   rawText: string,
@@ -946,10 +1026,11 @@ export function computeDynamicLayout(
     typeof typography.maxWidthPct === 'number' && Number.isFinite(typography.maxWidthPct)
       ? Math.min(100, Math.max(30, typography.maxWidthPct))
       : 100;
+  const opticalFitEnabled = typography.opticalFitEnabled !== false;
   const transformKey = typography.textTransform || (typography.uppercaseLyrics ? 'uppercase' : 'none');
 
   const alertVisible = Boolean(options?.alertVisible);
-  const cacheKey = `${epoch}|${viewportWidth}x${viewportHeight}|${typography.fontFamily}|${typography.fontWeight}|${typography.maxFontSize}|${typography.minFontSize}|${typography.manualFontSize ?? ''}|${Boolean(typography.lockFontSize)}|${strictLock}|${effectiveAutoFitMode}|${Boolean(typography.autoFitFullScreen)}|${scalingMode}|${lineHeightMult}|${extraLineSpacingPx}|${maxWidthPct}|${typography.safeAreaPaddingPct}|${typography.displayMode}|${typography.longTextPolicy}|${transformKey}|${textEffect}|${motionStyle}|${typography.letterSpacingEm ?? 0}|${hasProgPreview}|${uniformCapPx}|${alertVisible}|${rawText}`;
+  const cacheKey = `${epoch}|${viewportWidth}x${viewportHeight}|${typography.fontFamily}|${typography.fontWeight}|${typography.maxFontSize}|${typography.minFontSize}|${typography.manualFontSize ?? ''}|${Boolean(typography.lockFontSize)}|${strictLock}|${effectiveAutoFitMode}|${Boolean(typography.autoFitFullScreen)}|${scalingMode}|${lineHeightMult}|${extraLineSpacingPx}|${maxWidthPct}|${opticalFitEnabled}|${typography.safeAreaPaddingPct}|${typography.displayMode}|${typography.longTextPolicy}|${transformKey}|${textEffect}|${motionStyle}|${typography.letterSpacingEm ?? 0}|${hasProgPreview}|${uniformCapPx}|${alertVisible}|${rawText}`;
   const cached = layoutCache.get(cacheKey);
   if (cached) {
     return cached;
@@ -1025,6 +1106,8 @@ export function computeDynamicLayout(
       ? Math.max(typography.letterSpacingEm || 0.14, 0.12)
       : typography.letterSpacingEm || 0;
 
+  const allowOpticalHorizontal = opticalFitEnabled && effectiveLetterSpacing <= 0.1;
+
   const resolveKineticRoleScale = (idx: number, total: number): number => {
     const useKineticRoles =
       motionStyle !== 'standard' &&
@@ -1083,25 +1166,71 @@ export function computeDynamicLayout(
     resolveKineticRoleScale(0, 1)
   );
 
-  const measureEffectiveWidth = (ln: string, size: number, lineScale = 1): number => {
+  const measureEffectiveWidth = (
+    ln: string,
+    size: number,
+    lineScale = 1,
+    trackingDeltaEm = 0
+  ): number => {
     const measuredSize = size * lineScale;
     const base = measureLineWidthPx(ln, measuredSize, typography.fontFamily, typography.fontWeight);
-    const tracking = Math.max(0, ln.length - 1) * measuredSize * effectiveLetterSpacing;
+    const tracking = Math.max(0, ln.length - 1) * measuredSize * (effectiveLetterSpacing + trackingDeltaEm);
     // Account slightly for italic/skew overhangs when brush_swoosh_underline or italic effects are enabled
     const overhang = textEffect === 'brush_swoosh_underline' ? measuredSize * 0.14 : 0;
     return Math.max(0, base + tracking + overhang);
   };
 
-  const fitsWidth = (lines: string[], size: number): boolean => {
-    for (let idx = 0; idx < lines.length; idx++) {
-      const ln = lines[idx];
-      const lineScale = resolveKineticRoleScale(idx, lines.length);
-      if (measureEffectiveWidth(ln, size, lineScale) > safeWidthLimit) {
-        return false;
-      }
+  const computeEffectiveLineHeight = (lineCount: number): number => {
+    if (opticalFitEnabled && lineCount >= 3 && lineHeightMult > 1.04) {
+      return Math.max(0.98, Number((lineHeightMult - (lineCount >= 4 ? 0.08 : 0.05)).toFixed(2)));
     }
-    return true;
+    return lineHeightMult;
   };
+
+  const computeOpticalWidthFit = (lines: string[], size: number): {
+    fits: boolean;
+    opticalScaleX: number;
+    opticalLetterSpacingDeltaEm: number;
+  } => {
+    let maxNaturalW = 0;
+    for (let idx = 0; idx < lines.length; idx++) {
+      const w = measureEffectiveWidth(lines[idx], size, resolveKineticRoleScale(idx, lines.length), 0);
+      if (w > maxNaturalW) maxNaturalW = w;
+    }
+    if (maxNaturalW <= safeWidthLimit) {
+      return { fits: true, opticalScaleX: 1, opticalLetterSpacingDeltaEm: 0 };
+    }
+    if (!allowOpticalHorizontal) {
+      return { fits: false, opticalScaleX: 1, opticalLetterSpacingDeltaEm: 0 };
+    }
+    const trackingDelta = maxNaturalW > safeWidthLimit * 1.05 ? MAX_OPTICAL_TRACKING_DELTA_EM : -0.012;
+    let maxTrackedW = 0;
+    for (let idx = 0; idx < lines.length; idx++) {
+      const w = measureEffectiveWidth(
+        lines[idx],
+        size,
+        resolveKineticRoleScale(idx, lines.length),
+        trackingDelta
+      );
+      if (w > maxTrackedW) maxTrackedW = w;
+    }
+    if (maxTrackedW <= safeWidthLimit) {
+      return { fits: true, opticalScaleX: 1, opticalLetterSpacingDeltaEm: trackingDelta };
+    }
+    const requiredScale = safeWidthLimit / Math.max(1, maxTrackedW);
+    if (requiredScale >= MIN_OPTICAL_SCALE_X) {
+      const cleanScale = Math.min(0.99, Math.max(MIN_OPTICAL_SCALE_X, Math.floor(requiredScale * 1000) / 1000));
+      return { fits: true, opticalScaleX: cleanScale, opticalLetterSpacingDeltaEm: trackingDelta };
+    }
+    return {
+      fits: false,
+      opticalScaleX: MIN_OPTICAL_SCALE_X,
+      opticalLetterSpacingDeltaEm: trackingDelta,
+    };
+  };
+
+  const fitsWidth = (lines: string[], size: number): boolean =>
+    computeOpticalWidthFit(lines, size).fits;
 
   const fitsHeight = (lines: string[], size: number): boolean => {
     const lineGapPx = (textEffect === 'strip_bars' ? 20 : 8) + Math.max(0, extraLineSpacingPx);
@@ -1111,14 +1240,19 @@ export function computeDynamicLayout(
       typography.fontFamily,
       typography.fontWeight
     );
-    const effectiveHeightMult = Math.max(lineHeightMult, sampleMetrics.metricHeightRatio * 0.98);
+    const condensedLineH = computeEffectiveLineHeight(lines.length);
+    const effectiveHeightMult = Math.max(condensedLineH, sampleMetrics.metricHeightRatio * 0.96);
+    const widthLimitWithOptical = allowOpticalHorizontal
+      ? safeWidthLimit / MIN_OPTICAL_SCALE_X
+      : safeWidthLimit;
     let totalHeight = 0;
     for (let idx = 0; idx < lines.length; idx++) {
       const lineScale = resolveKineticRoleScale(idx, lines.length);
       const lineFontPx = size * lineScale;
       const singleLineH = lineFontPx * effectiveHeightMult;
       const lineW = measureEffectiveWidth(lines[idx], size, lineScale);
-      const wrappedRows = lineW > safeWidthLimit ? Math.max(1, Math.ceil(lineW / safeWidthLimit)) : 1;
+      const wrappedRows =
+        lineW > widthLimitWithOptical ? Math.max(1, Math.ceil(lineW / widthLimitWithOptical)) : 1;
       const extraStripPad = textEffect === 'strip_bars' ? 20 : 0;
       totalHeight += wrappedRows * singleLineH + extraStripPad + (idx > 0 ? lineGapPx : 0);
     }
@@ -1131,11 +1265,14 @@ export function computeDynamicLayout(
   };
 
   const wrapInputLinesToWidth = (lines: string[], targetPx: number): string[] => {
+    const opticalWrapLimit = allowOpticalHorizontal
+      ? safeWidthLimit / 0.92 // allow slight optical condense per line before adding another vertical line break
+      : safeWidthLimit;
     const result: string[] = [];
     for (let idx = 0; idx < lines.length; idx++) {
       const ln = lines[idx];
       const lineScale = Math.max(resolveKineticRoleScale(idx, lines.length), lines.length === 1 ? maxCandidateHeroScale : 1);
-      if (measureEffectiveWidth(ln, targetPx, resolveKineticRoleScale(idx, lines.length)) <= safeWidthLimit) {
+      if (measureEffectiveWidth(ln, targetPx, resolveKineticRoleScale(idx, lines.length)) <= opticalWrapLimit) {
         result.push(ln);
         continue;
       }
@@ -1144,9 +1281,9 @@ export function computeDynamicLayout(
         result.push(ln);
         continue;
       }
-      // Prioritize balanced 2-line wrapping before shrinking font size
+      // Prioritize balanced 2-line wrapping without 1-word orphan before multi-line wrap
       const twoBalanced = splitBalancedTwoLines(ln);
-      if (twoBalanced.every((part) => measureEffectiveWidth(part, targetPx, lineScale) <= safeWidthLimit)) {
+      if (twoBalanced.every((part) => measureEffectiveWidth(part, targetPx, lineScale) <= opticalWrapLimit)) {
         result.push(...twoBalanced);
         continue;
       }
@@ -1155,7 +1292,7 @@ export function computeDynamicLayout(
       let current = '';
       for (const word of words) {
         const candidate = current ? `${current} ${word}` : word;
-        if (measureEffectiveWidth(candidate, targetPx, lineScale) <= safeWidthLimit) {
+        if (measureEffectiveWidth(candidate, targetPx, lineScale) <= opticalWrapLimit) {
           current = candidate;
         } else if (current) {
           wrappedChunks.push(current);
@@ -1166,7 +1303,34 @@ export function computeDynamicLayout(
         }
       }
       if (current) wrappedChunks.push(current);
-      result.push(...wrappedChunks);
+      result.push(
+        ...rebalanceWrappedChunksNoOrphan(
+          wrappedChunks,
+          (candidate) => measureEffectiveWidth(candidate, targetPx, lineScale) <= opticalWrapLimit
+        )
+      );
+    }
+    return result;
+  };
+
+  const buildLayoutPayload = (fontSize: number, lines: string[]): DynamicLayoutResult => {
+    const optWidth = computeOpticalWidthFit(lines, fontSize);
+    const heightOk = fitsHeight(lines, fontSize);
+    const effLH = computeEffectiveLineHeight(lines.length);
+    const result: DynamicLayoutResult = {
+      fontSize,
+      lines,
+      overflowsMinFont: !(heightOk && optWidth.fits),
+      suggestSplit: !(heightOk && optWidth.fits) || lines.length >= 4,
+    };
+    if (optWidth.opticalScaleX < 0.995) {
+      result.opticalScaleX = optWidth.opticalScaleX;
+    }
+    if (optWidth.opticalLetterSpacingDeltaEm < -0.001) {
+      result.opticalLetterSpacingDeltaEm = optWidth.opticalLetterSpacingDeltaEm;
+    }
+    if (Math.abs(effLH - lineHeightMult) > 0.005) {
+      result.effectiveLineHeight = effLH;
     }
     return result;
   };
@@ -1186,13 +1350,9 @@ export function computeDynamicLayout(
   // STRICT LOCK / FIXED / MANUAL FONT SIZE MODE: NEVER silently shrink font size across slides/lines!
   if (effectiveAutoFitMode === 'fixed' || effectiveAutoFitMode === 'manual' || strictLock) {
     const wrappedLocked = wrapInputLinesToWidth(inputLines, rawTarget);
-    const doesFit = fits(wrappedLocked, rawTarget);
-    return storeLayoutCache(cacheKey, {
-      fontSize: rawTarget,
-      lines: wrappedLocked,
-      overflowsMinFont: !doesFit,
-      suggestSplit: !doesFit,
-    });
+    const payload = buildLayoutPayload(rawTarget, wrappedLocked);
+    if (payload.overflowsMinFont) payload.suggestSplit = true;
+    return storeLayoutCache(cacheKey, payload);
   }
 
   // AUTO FIT WIDTH: fill horizontal safe width (never clipping height)
@@ -1218,12 +1378,7 @@ export function computeDynamicLayout(
     }
     const finalSz = bestSize !== -1 ? bestSize : floorMin;
     const finalLn = bestSize !== -1 ? bestLines : wrapInputLinesToWidth(inputLines, floorMin);
-    return storeLayoutCache(cacheKey, {
-      fontSize: finalSz,
-      lines: finalLn,
-      overflowsMinFont: !fits(finalLn, finalSz),
-      suggestSplit: false,
-    });
+    return storeLayoutCache(cacheKey, buildLayoutPayload(finalSz, finalLn));
   }
 
   // AUTO FIT HEIGHT: maximize vertical fill while keeping lines inside safe width
@@ -1248,12 +1403,7 @@ export function computeDynamicLayout(
     }
     const finalSz = bestSize !== -1 ? bestSize : floorMin;
     const finalLn = bestSize !== -1 ? bestLines : wrapInputLinesToWidth(inputLines, floorMin);
-    return storeLayoutCache(cacheKey, {
-      fontSize: finalSz,
-      lines: finalLn,
-      overflowsMinFont: !fits(finalLn, finalSz),
-      suggestSplit: false,
-    });
+    return storeLayoutCache(cacheKey, buildLayoutPayload(finalSz, finalLn));
   }
 
   // MODE B: SMART ADAPTIVE / AUTO FIT SCREEN ("fill" / Penuh Layar — short lyrics large, long lyrics wrapped before gentle shrink)
@@ -1280,33 +1430,18 @@ export function computeDynamicLayout(
     }
 
     if (bestSize !== -1) {
-      return storeLayoutCache(cacheKey, {
-        fontSize: bestSize,
-        lines: bestLines,
-        overflowsMinFont: false,
-        suggestSplit: false,
-      });
+      return storeLayoutCache(cacheKey, buildLayoutPayload(bestSize, bestLines));
     }
 
     const fallbackWrapped = wrapInputLinesToWidth(inputLines, floorMin);
-    return storeLayoutCache(cacheKey, {
-      fontSize: floorMin,
-      lines: fallbackWrapped,
-      overflowsMinFont: !fits(fallbackWrapped, floorMin),
-      suggestSplit: false,
-    });
+    return storeLayoutCache(cacheKey, buildLayoutPayload(floorMin, fallbackWrapped));
   }
 
   // MODE C: UN-LOCKED "fixed" SCALING MODE (exact user px with screen-boundary overflow guard)
   if (scalingMode === 'fixed') {
     const wrappedAtExact = wrapInputLinesToWidth(inputLines, rawTarget);
     if (fits(wrappedAtExact, rawTarget)) {
-      return storeLayoutCache(cacheKey, {
-        fontSize: rawTarget,
-        lines: wrappedAtExact,
-        overflowsMinFont: false,
-        suggestSplit: false,
-      });
+      return storeLayoutCache(cacheKey, buildLayoutPayload(rawTarget, wrappedAtExact));
     }
     // Screen-overflow protection when lockFontSize is OFF: prevent text from clipping off the Live Output frame
     const hardFloor = Math.max(24, Math.min(typography.minFontSize || 24, rawTarget));
@@ -1327,12 +1462,7 @@ export function computeDynamicLayout(
     }
     const guardedSize = safeBest !== -1 ? safeBest : hardFloor;
     const guardedLines = safeBest !== -1 ? safeLines : wrapInputLinesToWidth(inputLines, hardFloor);
-    return storeLayoutCache(cacheKey, {
-      fontSize: guardedSize,
-      lines: guardedLines,
-      overflowsMinFont: !fits(guardedLines, guardedSize),
-      suggestSplit: false,
-    });
+    return storeLayoutCache(cacheKey, buildLayoutPayload(guardedSize, guardedLines));
   }
 
   // MODE A: CONSISTENT SIZE ("consistent" & legacy "shrink") — stable base size, balanced wrap first, gentle shrink only if overflow
@@ -1341,12 +1471,7 @@ export function computeDynamicLayout(
 
   const wrappedAtTarget = wrapInputLinesToWidth(inputLines, lockedTargetSize);
   if (fits(wrappedAtTarget, lockedTargetSize)) {
-    return storeLayoutCache(cacheKey, {
-      fontSize: lockedTargetSize,
-      lines: wrappedAtTarget,
-      overflowsMinFont: false,
-      suggestSplit: false,
-    });
+    return storeLayoutCache(cacheKey, buildLayoutPayload(lockedTargetSize, wrappedAtTarget));
   }
 
   const hardFloor = Math.max(24, Math.min(typography.minFontSize || 40, lockedTargetSize));
@@ -1369,12 +1494,7 @@ export function computeDynamicLayout(
 
   const resolvedSize = bestSize !== -1 ? bestSize : hardFloor;
   const resolvedLines = bestSize !== -1 ? bestLines : wrapInputLinesToWidth(inputLines, hardFloor);
-  return storeLayoutCache(cacheKey, {
-    fontSize: resolvedSize,
-    lines: resolvedLines,
-    overflowsMinFont: !fits(resolvedLines, resolvedSize),
-    suggestSplit: false,
-  });
+  return storeLayoutCache(cacheKey, buildLayoutPayload(resolvedSize, resolvedLines));
 }
 
 /**
@@ -1788,3 +1908,298 @@ export function computeBibleSlideLayout(
     alertVisible
   );
 }
+
+function splitSingleLongLineIntoBalancedPair(line: string, maxWordsPerLine = 8): string[] {
+  const clean = line.trim();
+  if (!clean) return [];
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length <= maxWordsPerLine) return [clean];
+
+  // Try natural punctuation breathing mark near the middle first (comma, semicolon, em-dash, slash)
+  const midChar = clean.length / 2;
+  let bestPunctIdx = -1;
+  let bestPunctDist = Infinity;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (ch === ',' || ch === ';' || ch === '—' || ch === '/') {
+      const left = clean.slice(0, i).trim();
+      const right = clean.slice(i + 1).trim();
+      const lw = left.split(/\s+/).filter(Boolean).length;
+      const rw = right.split(/\s+/).filter(Boolean).length;
+      if (lw >= 2 && rw >= 2) {
+        const dist = Math.abs(i - midChar);
+        if (dist < bestPunctDist && i >= clean.length * 0.28 && i <= clean.length * 0.72) {
+          bestPunctDist = dist;
+          bestPunctIdx = i;
+        }
+      }
+    }
+  }
+  if (bestPunctIdx !== -1) {
+    const first = clean.slice(0, bestPunctIdx).trim();
+    const second = clean.slice(bestPunctIdx + 1).trim();
+    return [
+      ...splitSingleLongLineIntoBalancedPair(first, maxWordsPerLine + 2),
+      ...splitSingleLongLineIntoBalancedPair(second, maxWordsPerLine + 2),
+    ];
+  }
+
+  // Fallback: balanced midpoint split with orphan protection
+  const pair = splitBalancedTwoLines(clean);
+  if (pair.length === 2) {
+    const out: string[] = [];
+    for (const p of pair) {
+      if (p.split(/\s+/).length > maxWordsPerLine + 3) {
+        out.push(...splitBalancedTwoLines(p));
+      } else {
+        out.push(p);
+      }
+    }
+    return out;
+  }
+  return [clean];
+}
+
+/**
+ * Splits dense/long worship stanzas at natural breathing pauses or balanced line counts
+ * so every slide renders at a tall, clear, congregational font size without cramming.
+ */
+export function splitLongStanzasSmartly(
+  rawLyrics: string,
+  options?: { maxWordsPerSlide?: number; maxLinesPerSlide?: number }
+): { lyrics: string; splitCount: number; changed: boolean } {
+  const maxWordsPerSlide = Math.max(8, options?.maxWordsPerSlide ?? 14);
+  const maxLinesPerSlide = Math.max(2, options?.maxLinesPerSlide ?? 3);
+
+  const normalized = (rawLyrics || '').replace(/\r\n/g, '\n').trim();
+  if (!normalized) return { lyrics: '', splitCount: 0, changed: false };
+
+  const blocks = normalized.split(/\n{2,}/);
+  const headerRe =
+    /^(\[[^\]]+\]|\((?:bait|verse|chorus|reff|refrain|bridge|pre[\s-]*chorus|intro|outro|ending|awal|penutup|coda|tag)[^)]*\)|(?:bait|verse|chorus|reff|refrain|bridge|pre[\s-]*chorus|intro|outro|ending|awal|penutup|coda|tag)\s*\d*\s*[:\-–—.]*)$/i;
+
+  const outBlocks: string[] = [];
+  let splitCount = 0;
+
+  for (const rawBlock of blocks) {
+    const rawLines = rawBlock
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (rawLines.length === 0) continue;
+
+    let header: string | null = null;
+    const bodyLines: string[] = [];
+    rawLines.forEach((ln, idx) => {
+      if (idx === 0 && headerRe.test(ln)) {
+        header = ln;
+      } else {
+        bodyLines.push(ln);
+      }
+    });
+
+    if (bodyLines.length === 0) {
+      if (header) outBlocks.push(header);
+      continue;
+    }
+
+    // Step 1: break ultra-long single lines (> 8 words) into natural balanced sub-lines
+    const expandedLines: string[] = [];
+    for (const ln of bodyLines) {
+      expandedLines.push(...splitSingleLongLineIntoBalancedPair(ln, 8));
+    }
+
+    const totalWords = expandedLines.join(' ').split(/\s+/).filter(Boolean).length;
+    if (expandedLines.length <= 2 && totalWords <= maxWordsPerSlide) {
+      outBlocks.push(header ? `${header}\n${expandedLines.join('\n')}` : expandedLines.join('\n'));
+      continue;
+    }
+
+    // Step 2: partition expanded lines into balanced slide chunks of max 2 lines / maxWordsPerSlide
+    const chunks: string[][] = [];
+    let currentChunk: string[] = [];
+    let currentWords = 0;
+
+    for (let i = 0; i < expandedLines.length; i++) {
+      const ln = expandedLines[i];
+      const wCount = ln.split(/\s+/).filter(Boolean).length;
+      const wouldExceed =
+        currentChunk.length > 0 &&
+        (currentChunk.length >= 2 ||
+          currentChunk.length >= maxLinesPerSlide ||
+          currentWords + wCount > maxWordsPerSlide);
+      if (wouldExceed) {
+        chunks.push(currentChunk);
+        currentChunk = [ln];
+        currentWords = wCount;
+      } else {
+        currentChunk.push(ln);
+        currentWords += wCount;
+      }
+    }
+    if (currentChunk.length > 0) chunks.push(currentChunk);
+
+    // Avoid dangling 1-short-line tail chunk when merging or stealing 1 line keeps things balanced
+    if (chunks.length >= 2) {
+      const last = chunks[chunks.length - 1];
+      const prev = chunks[chunks.length - 2];
+      if (last.length === 1 && prev.length >= 3) {
+        last.unshift(prev.pop()!);
+      }
+    }
+
+    if (chunks.length > 1) {
+      splitCount += chunks.length - 1;
+    }
+    chunks.forEach((chunk, idx) => {
+      if (idx === 0 && header) {
+        outBlocks.push(`${header}\n${chunk.join('\n')}`);
+      } else {
+        outBlocks.push(chunk.join('\n'));
+      }
+    });
+  }
+
+  const nextLyrics = outBlocks.join('\n\n');
+  return {
+    lyrics: nextLyrics,
+    splitCount,
+    changed: splitCount > 0 || nextLyrics !== normalized,
+  };
+}
+
+/**
+ * Computes a non-destructive TypographyConfig patch that cleanly fits the active
+ * slide (and optionally all song slides) inside safe projector margins while
+ * keeping font height as tall and crisp as possible ("Pas-kan ke Margin").
+ */
+export function computeOptimalFitPatchForSlide(
+  activeSlideText: string,
+  typography: TypographyConfig,
+  dims: { width: number; height: number } = { width: 1920, height: 1080 },
+  peerSlides?: SlideContent[] | null
+): Partial<TypographyConfig> {
+  const isVip = typeof typography.textEffect === 'string' && typography.textEffect.startsWith('vip_');
+  const safePad = Math.max(5, Math.min(12, Number(typography.safeAreaPaddingPct ?? 6)));
+
+  if (isVip) {
+    const cleanLines = (activeSlideText || '')
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const l1Len = cleanLines[0]?.length ?? 16;
+    const l2Len = cleanLines[1]?.length ?? (cleanLines[0] ? Math.round(cleanLines[0].length * 0.6) : 14);
+
+    // Clamp offsets conservatively within 1920x1080 safe area so separated items stay visible & inside margins
+    const safeOffsetX = (v?: number) => Math.max(-280, Math.min(280, Math.round(v ?? 0)));
+    const safeOffsetY = (v?: number) => Math.max(-170, Math.min(170, Math.round(v ?? 0)));
+
+    // Compute balanced base poster font & per-line scales that fit comfortably inside margins
+    const rawBase = Math.max(88, Math.min(168, typography.manualFontSize || typography.maxFontSize || 136));
+    const maxSafeBaseForLong = l1Len > 38 ? 116 : l1Len > 26 ? 132 : rawBase;
+    const safeScale1 = Math.min(
+      l1Len > 28 ? 1.15 : 1.35,
+      Math.max(0.75, typography.vipLine1Scale ?? 1)
+    );
+    const safeScale2 = Math.min(
+      l2Len > 28 ? 1.15 : 1.35,
+      Math.max(0.75, typography.vipLine2Scale ?? 1)
+    );
+    const nextW1 = Math.min(92, Math.max(70, typography.vipLine1WidthPct ?? typography.maxWidthPct ?? 90));
+    const nextW2 = Math.min(92, Math.max(70, typography.vipLine2WidthPct ?? typography.maxWidthPct ?? 90));
+
+    return {
+      opticalFitEnabled: true,
+      autoSafeGuard: true,
+      safeAreaPaddingPct: safePad,
+      maxWidthPct: Math.min(92, Math.max(76, typography.maxWidthPct ?? 90)),
+      maxFontSize: maxSafeBaseForLong,
+      manualFontSize: typography.autoFitMode === 'manual' ? maxSafeBaseForLong : typography.manualFontSize,
+      vipOffsetY: Math.max(-140, Math.min(140, Math.round(typography.vipOffsetY ?? 0))),
+      vipLine1Scale: Number(safeScale1.toFixed(2)),
+      vipLine2Scale: Number(safeScale2.toFixed(2)),
+      vipLine1OffsetX: safeOffsetX(typography.vipLine1OffsetX),
+      vipLine1OffsetY: safeOffsetY(typography.vipLine1OffsetY),
+      vipLine2OffsetX: safeOffsetX(typography.vipLine2OffsetX),
+      vipLine2OffsetY: safeOffsetY(typography.vipLine2OffsetY),
+      vipLine1WidthPct: nextW1,
+      vipLine2WidthPct: nextW2,
+    };
+  }
+
+  // Standard themes: clamp offsets & width cleanly into safe margin rectangle, then solve largest crisp fitting size
+  const clampedOffsetX = Math.max(-6, Math.min(6, Number(typography.offsetX ?? 0)));
+  const clampedOffsetY = Math.max(-8, Math.min(8, Number(typography.offsetY ?? 0)));
+  const safeMaxW = Math.min(94, Math.max(78, Number(typography.maxWidthPct ?? 92)));
+  const probeTyp: TypographyConfig = {
+    ...typography,
+    opticalFitEnabled: true,
+    autoSafeGuard: true,
+    safeAreaPaddingPct: safePad,
+    offsetX: clampedOffsetX,
+    offsetY: clampedOffsetY,
+    maxWidthPct: safeMaxW,
+    autoFitMode: 'fit_stanza',
+    textScalingMode: 'consistent',
+    lockFontSize: false,
+    autoFitFullScreen: false,
+    autoFitScope: peerSlides && peerSlides.length > 1 ? 'song' : 'stanza',
+    maxFontSize: Math.min(260, Math.max(96, typography.manualFontSize || typography.maxFontSize || 136)),
+    manualFontSize: null,
+  };
+
+  const activeStub: SlideContent = {
+    id: 'fit-probe',
+    label: 'Bait 1',
+    text: activeSlideText,
+    lines: activeSlideText.split('\n').filter(Boolean),
+  };
+  const solved = computeSlideAwareLayout(
+    activeSlideText,
+    activeStub,
+    peerSlides && peerSlides.length > 0 ? peerSlides : [activeStub],
+    (s) => s.text || '',
+    probeTyp,
+    dims.width,
+    dims.height
+  );
+
+  const curZone = typography.customLayoutZones?.[typography.displayMode];
+  const nextZones = curZone
+    ? {
+        ...(typography.customLayoutZones || {}),
+        [typography.displayMode]: {
+          ...curZone,
+          widthPct: safeMaxW,
+          xPct: clampedOffsetX,
+          yPct: clampedOffsetY,
+        },
+      }
+    : typography.customLayoutZones;
+
+  const patch: Partial<TypographyConfig> = {
+    opticalFitEnabled: true,
+    autoSafeGuard: true,
+    safeAreaPaddingPct: safePad,
+    offsetX: clampedOffsetX,
+    offsetY: clampedOffsetY,
+    maxWidthPct: safeMaxW,
+    customLayoutZones: nextZones,
+    autoFitScope: peerSlides && peerSlides.length > 1 ? 'song' : typography.autoFitScope,
+    maxFontSize: Math.max(solved.fontSize, typography.minFontSize || 44),
+  };
+
+  if (
+    typography.autoFitMode === 'manual' ||
+    typography.autoFitMode === 'fixed' ||
+    typography.lockFontSize ||
+    typography.textScalingMode === 'fixed'
+  ) {
+    patch.manualFontSize = solved.fontSize;
+    patch.minFontSize = Math.min(typography.minFontSize || 40, solved.fontSize);
+  }
+
+  return patch;
+}
+

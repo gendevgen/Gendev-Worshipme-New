@@ -100,7 +100,7 @@ export function VipThemeCanvaEditorModal({
     };
     setDraft(cloned);
     const preview = getVipPreviewSlide(theme.typography.textEffect);
-    setSampleText(preview?.text || 'Yesus Kristus\nSumber Harapanku');
+    setSampleText(preview?.text || 'Smua baik.. Smua baik..\nSegala yang tlah Kau perbuat di dalam hidupku');
     setSelectedLayer('line1');
     setUploadMsg(null);
   }, [open, theme]);

@@ -1365,26 +1365,32 @@ export const SlideCanvas = React.memo(function SlideCanvas({
   const rawBgType =
     activeMediaUrl && activeMediaType === 'video'
       ? 'video'
-      : isScriptureSlide && resolvedBibleTyp.backgroundType
-      ? resolvedBibleTyp.backgroundType
+      : isScriptureSlide
+      ? resolvedBibleTyp.backgroundType || DEFAULT_BIBLE_TYPOGRAPHY.backgroundType || 'image'
       : slide?.backgroundType || fallbackBackgroundType;
 
   const rawMotionPreset: MotionBackdropPreset =
     rawBgType === 'motion'
-      ? (isScriptureSlide && resolvedBibleTyp.motionPreset && resolvedBibleTyp.motionPreset !== 'none'
+      ? isScriptureSlide
+        ? resolvedBibleTyp.motionPreset && resolvedBibleTyp.motionPreset !== 'none'
           ? resolvedBibleTyp.motionPreset
-          : slide?.motionPreset && slide.motionPreset !== 'none'
-          ? slide.motionPreset
-          : fallbackMotionPreset && fallbackMotionPreset !== 'none'
-          ? fallbackMotionPreset
-          : 'fire_rays')
+          : DEFAULT_BIBLE_TYPOGRAPHY.motionPreset || 'ocean_beams'
+        : slide?.motionPreset && slide.motionPreset !== 'none'
+        ? slide.motionPreset
+        : fallbackMotionPreset && fallbackMotionPreset !== 'none'
+        ? fallbackMotionPreset
+        : 'fire_rays'
       : 'none';
 
   const rawBgUrl =
     activeMediaUrl && activeMediaType !== 'audio' && !isYoutubeLive
       ? activeMediaUrl
-      : isScriptureSlide && resolvedBibleTyp.backgroundUrl && resolvedBibleTyp.backgroundType !== 'motion' && resolvedBibleTyp.backgroundType !== 'color'
-      ? resolvedBibleTyp.backgroundUrl
+      : isScriptureSlide
+      ? resolvedBibleTyp.backgroundType !== 'motion' && resolvedBibleTyp.backgroundType !== 'color'
+        ? resolvedBibleTyp.backgroundUrl ||
+          DEFAULT_BIBLE_TYPOGRAPHY.backgroundUrl ||
+          '/src/assets/images/bg_worship_ocean_calm_1795844116168.jpg'
+        : ''
       : slide?.backgroundUrl ||
         fallbackBackgroundUrl ||
         '/src/assets/images/bg_worship_light_rays_1795844114752.jpg';
@@ -1918,25 +1924,35 @@ export const SlideCanvas = React.memo(function SlideCanvas({
 
   const applyCase = (val: string) => applyTextTransform(val, typography);
 
-  const isRosterSlide = useMemo(() => looksLikeRosterSlide(slide), [slide]);
+  const isRosterSlide = useMemo(
+    () => !isScriptureSlide && looksLikeRosterSlide(slide),
+    [isScriptureSlide, slide]
+  );
   const isPrayerOrStructuredSlide = useMemo(
     () =>
+      !isScriptureSlide &&
       !isRosterSlide &&
       (isStructuredScheduleSlide(slide) ||
         Boolean(slide?.slideTitle?.trim()) ||
         Boolean(slide?.slideSubtitle?.trim())),
-    [slide, isRosterSlide]
+    [isScriptureSlide, slide, isRosterSlide]
   );
   const parsedRoster = useMemo(
     () => (isRosterSlide && slide ? parseRosterContent(slide.text || '', slide.label || '') : null),
     [isRosterSlide, slide]
   );
 
-  // Never split Jadwal Pelayanan (roster) or structured Doa/Pengumuman slides into progressive single-line lyric mode
+  // Never split Jadwal Pelayanan (roster), structured Doa/Pengumuman, or Bible Scripture slides into progressive song lyric modes
   const isTwoWordsProgressive =
-    typography.displayMode === 'two_words_progressive' && !isRosterSlide && !isStructuredScheduleSlide(slide);
+    !isScriptureSlide &&
+    typography.displayMode === 'two_words_progressive' &&
+    !isRosterSlide &&
+    !isStructuredScheduleSlide(slide);
   const isProgressiveDualLine =
-    typography.displayMode === 'progressive' && !isRosterSlide && !isStructuredScheduleSlide(slide);
+    !isScriptureSlide &&
+    typography.displayMode === 'progressive' &&
+    !isRosterSlide &&
+    !isStructuredScheduleSlide(slide);
 
   const twoWordsData = useMemo(() => {
     if (!slide || !isTwoWordsProgressive) return { activeLines: [] as string[], previewLines: [] as string[] };
@@ -2143,10 +2159,16 @@ export const SlideCanvas = React.memo(function SlideCanvas({
 
   const textAlign = typography.textAlign || 'center';
 
-  const transitionClass = getTextAnimationClass(typography.textAnimation, typography.transition);
-  const rawAnimMs = typography.textAnimationSpeedMs ?? typography.transitionDurationMs ?? 540;
+  const activeTextAnim = isScriptureSlide ? resolvedBibleTyp.textAnimation : typography.textAnimation;
+  const transitionClass = getTextAnimationClass(
+    activeTextAnim,
+    isScriptureSlide ? 'fade' : typography.transition
+  );
+  const rawAnimMs = isScriptureSlide
+    ? 520
+    : typography.textAnimationSpeedMs ?? typography.transitionDurationMs ?? 540;
   const isExpressiveAnim = Boolean(
-    typography.textAnimation && typography.textAnimation !== 'none' && typography.textAnimation !== 'fade'
+    activeTextAnim && activeTextAnim !== 'none' && activeTextAnim !== 'fade'
   );
   const animDurationMs = Math.max(isExpressiveAnim ? 520 : 180, Math.min(1800, rawAnimMs));
   const motionStyle = typography.motionLyricStyle || 'standard';
@@ -2225,6 +2247,24 @@ export const SlideCanvas = React.memo(function SlideCanvas({
     typography.vipSecondaryColor || '',
     typography.vipBandColor || '',
     typography.vipOffsetY ?? 0,
+    typography.opticalFitEnabled === false ? 'opt0' : 'opt1',
+    typography.autoSafeGuard === false ? 'sg0' : 'sg1',
+    resolvedBibleTyp.themeId || '',
+    resolvedBibleTyp.fontFamily,
+    resolvedBibleTyp.fontWeight,
+    resolvedBibleTyp.fontSize,
+    resolvedBibleTyp.referenceFontSize ?? '',
+    resolvedBibleTyp.sizingMode || '',
+    resolvedBibleTyp.autoFitFullScreen ? '1' : '0',
+    resolvedBibleTyp.lockFontSize === false ? '0' : '1',
+    resolvedBibleTyp.manualFontSize ?? '',
+    resolvedBibleTyp.lineHeight ?? 1.3,
+    resolvedBibleTyp.safeAreaPaddingPct ?? 5,
+    resolvedBibleTyp.textBackgroundOpacity ?? 0,
+    resolvedBibleTyp.uppercase ? '1' : '0',
+    resolvedBibleTyp.textAlign,
+    resolvedBibleTyp.referencePosition,
+    layout.opticalScaleX ?? 1,
     fontRevision,
   ].join('|');
 
@@ -2234,13 +2274,18 @@ export const SlideCanvas = React.memo(function SlideCanvas({
   }, [domFitSignature]);
 
   React.useLayoutEffect(() => {
+    const manualUnguarded =
+      !isScriptureSlide &&
+      typography.autoFitMode === 'manual' &&
+      typography.autoSafeGuard === false;
     if (
       thumbnailMode ||
       isBlackScreen ||
       isClearScreen ||
       isLogoScreen ||
       isEmergencyScreen ||
-      isVipFourEffect(typography.textEffect) ||
+      (!isScriptureSlide && isVipFourEffect(typography.textEffect)) ||
+      manualUnguarded ||
       !slide
     ) {
       return;
@@ -2258,19 +2303,46 @@ export const SlideCanvas = React.memo(function SlideCanvas({
     const availH = Math.max(28, safeEl.clientHeight - padT - padB);
 
     const frameEl = innerEl.querySelector<HTMLElement>('[data-text-frame="true"]');
-    const usedW = Math.max(
+    const isOpticalCondensed =
+      !isScriptureSlide &&
+      typeof layout.opticalScaleX === 'number' &&
+      layout.opticalScaleX < 0.995;
+
+    let usedW = Math.max(
       innerEl.scrollWidth,
       innerEl.offsetWidth,
       frameEl ? Math.max(frameEl.scrollWidth, frameEl.offsetWidth) : 0
     );
-    const usedH = Math.max(
+    let usedH = Math.max(
       innerEl.scrollHeight,
       innerEl.offsetHeight,
       frameEl ? Math.max(frameEl.scrollHeight, frameEl.offsetHeight) : 0
     );
-    const frameWOverflow = frameEl ? frameEl.scrollWidth > frameEl.clientWidth + 4 : false;
-    const safeWOverflow = safeEl.scrollWidth > safeEl.clientWidth + 4;
+    let frameWOverflow = frameEl ? frameEl.scrollWidth > frameEl.clientWidth + 4 : false;
+    let safeWOverflow = safeEl.scrollWidth > safeEl.clientWidth + 4;
     const safeHOverflow = safeEl.scrollHeight > safeEl.clientHeight + 4;
+
+    if (isOpticalCondensed && frameEl) {
+      const lineEls = frameEl.querySelectorAll<HTMLElement>('[data-lyric-line="true"]');
+      if (lineEls.length > 0) {
+        let maxVisualW = 0;
+        let minTop = Infinity;
+        let maxBottom = -Infinity;
+        lineEls.forEach((el) => {
+          const r = el.getBoundingClientRect();
+          if (r.width > maxVisualW) maxVisualW = r.width;
+          if (r.top < minTop) minTop = r.top;
+          if (r.bottom > maxBottom) maxBottom = r.bottom;
+        });
+        const frameRect = frameEl.getBoundingClientRect();
+        usedW = Math.max(maxVisualW, Math.min(frameRect.width, availW));
+        if (Number.isFinite(minTop) && Number.isFinite(maxBottom) && maxBottom > minTop) {
+          usedH = Math.max(maxBottom - minTop, innerEl.scrollHeight);
+        }
+        frameWOverflow = maxVisualW > Math.max(frameRect.width, availW) + 4;
+        safeWOverflow = maxVisualW > availW + 4;
+      }
+    }
 
     if (
       (usedW > availW + 4 || usedH > availH + 4 || frameWOverflow || safeWOverflow || safeHOverflow) &&
@@ -2278,11 +2350,13 @@ export const SlideCanvas = React.memo(function SlideCanvas({
     ) {
       const ratioW = usedW > availW + 4 ? availW / usedW : 1;
       const ratioH = usedH > availH + 4 ? availH / usedH : 1;
-      const safeRatioW = safeWOverflow ? safeEl.clientWidth / Math.max(1, safeEl.scrollWidth) : 1;
+      const safeRatioW = safeWOverflow
+        ? (isOpticalCondensed ? availW / Math.max(1, usedW) : safeEl.clientWidth / Math.max(1, safeEl.scrollWidth))
+        : 1;
       const safeRatioH = safeHOverflow ? safeEl.clientHeight / Math.max(1, safeEl.scrollHeight) : 1;
       const frameRatioW =
-        frameEl && frameEl.scrollWidth > frameEl.clientWidth + 4
-          ? frameEl.clientWidth / Math.max(1, frameEl.scrollWidth)
+        frameEl && frameWOverflow
+          ? (isOpticalCondensed ? availW / Math.max(1, usedW) : frameEl.clientWidth / Math.max(1, frameEl.scrollWidth))
           : 1;
       const worstRatio = Math.min(ratioW, ratioH, safeRatioW, safeRatioH, frameRatioW);
       const damped = worstRatio < 0.99 ? Math.max(0.24, Math.min(0.98, worstRatio * 0.96)) : 0.96;
@@ -2295,6 +2369,11 @@ export const SlideCanvas = React.memo(function SlideCanvas({
   }, [
     domFitScale,
     domFitSignature,
+    isScriptureSlide,
+    layout.opticalScaleX,
+    typography.autoFitMode,
+    typography.autoSafeGuard,
+    typography.textEffect,
     thumbnailMode,
     isBlackScreen,
     isClearScreen,
@@ -2358,8 +2437,9 @@ export const SlideCanvas = React.memo(function SlideCanvas({
       style={{
         backgroundColor: isYoutubeLive
           ? '#000000'
-          : (isScriptureSlide ? resolvedBibleTyp.backgroundColor : undefined) ||
-            slide?.backgroundColor ||
+          : isScriptureSlide
+          ? resolvedBibleTyp.backgroundColor || DEFAULT_BIBLE_TYPOGRAPHY.backgroundColor || '#061428'
+          : slide?.backgroundColor ||
             fallbackBackgroundColor ||
             '#070910',
         ['--ew-anim-ms' as string]: `${animDurationMs}ms`,
@@ -2425,7 +2505,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
             return (
               <MotionCanvasRenderer
                 preset={rawMotionPreset}
-                config={slide?.motionConfig || fallbackMotionConfig}
+                config={isScriptureSlide ? undefined : slide?.motionConfig || fallbackMotionConfig}
                 paused={motionPaused || animateBackdrop === false || thumbnailMode}
                 lowSpecMode={lowSpecMode || docLowSpec || typography.performanceMode === 'low'}
                 thumbnailMode={thumbnailMode}
@@ -2433,7 +2513,9 @@ export const SlideCanvas = React.memo(function SlideCanvas({
               />
             );
           }
-          const customPalette = slide?.customMotionPalette || fallbackCustomMotionPalette;
+          const customPalette = isScriptureSlide
+            ? undefined
+            : slide?.customMotionPalette || fallbackCustomMotionPalette;
           const pal =
             customPalette ||
             (rawMotionPreset !== 'none' ? MOTION_PALETTES[rawMotionPreset] : undefined) ||
@@ -2522,7 +2604,9 @@ export const SlideCanvas = React.memo(function SlideCanvas({
               : '-inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] max-w-none object-cover'
           }`}
           style={
-            !isRoutedVideo && (typography.backgroundPosition || typography.backgroundSize)
+            !isRoutedVideo &&
+            !isScriptureSlide &&
+            (typography.backgroundPosition || typography.backgroundSize)
               ? {
                   objectPosition: typography.backgroundPosition || undefined,
                   objectFit:
@@ -2550,6 +2634,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
           }`}
           style={
             !(slide?.imageFit === 'contain' || slide?.isVisualSlide) &&
+            !isScriptureSlide &&
             (typography.backgroundPosition || typography.backgroundSize)
               ? {
                   objectPosition: typography.backgroundPosition || undefined,
@@ -2709,7 +2794,12 @@ export const SlideCanvas = React.memo(function SlideCanvas({
           <div
             ref={fitInnerRef}
             className={`w-full max-w-full min-w-0 flex flex-col ${
-              isVipFourEffect(typography.textEffect) ? 'h-full max-h-full' : ''
+              !isScriptureSlide &&
+              !isRosterSlide &&
+              !isPrayerOrStructuredSlide &&
+              isVipFourEffect(typography.textEffect)
+                ? 'h-full max-h-full'
+                : ''
             }`}
           >
           {isRosterSlide && parsedRoster ? (
@@ -3128,6 +3218,116 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                 </div>
               );
             })()
+          ) : isScriptureSlide && bibleLayout ? (
+            (() => {
+              const bibleAnimClass = getTextAnimationClass(resolvedBibleTyp.textAnimation, 'fade');
+              const bibleFontPx = Math.max(7, Number((bibleLayout.fontSize * textScale).toFixed(2)));
+              const refBasePx =
+                resolvedBibleTyp.referenceFontSize ??
+                Math.max(36, Math.round(bibleLayout.fontSize * 0.45));
+              const refFontPx = Math.max(6.5, Number((refBasePx * textScale).toFixed(2)));
+              const bibleShadow = resolvedBibleTyp.textShadow
+                ? `0 ${Math.max(1, Math.round(4 * textScale))}px ${Math.max(4, Math.round(20 * textScale))}px rgba(0,0,0,0.94), 0 ${Math.max(1, Math.round(2 * textScale))}px ${Math.max(2, Math.round(7 * textScale))}px rgba(0,0,0,0.85)`
+                : 'none';
+              const bibleStroke: React.CSSProperties = resolvedBibleTyp.textOutline
+                ? {
+                    WebkitTextStroke: `${Math.max(0.5, Number((4.5 * textScale).toFixed(2)))}px ${resolvedBibleTyp.outlineColor}`,
+                    paintOrder: 'stroke fill',
+                  }
+                : {};
+              const refBadge = slide.reference ? (
+                <div
+                  className={`flex flex-col max-w-full min-w-0 ${
+                    resolvedBibleTyp.textAlign === 'left'
+                      ? 'items-start'
+                      : resolvedBibleTyp.textAlign === 'right'
+                      ? 'items-end'
+                      : 'items-center'
+                  }`}
+                  style={{
+                    marginBottom:
+                      resolvedBibleTyp.referencePosition === 'top'
+                        ? `${Math.max(4, Math.round(24 * textScale))}px`
+                        : 0,
+                    marginTop:
+                      resolvedBibleTyp.referencePosition === 'bottom'
+                        ? `${Math.max(4, Math.round(26 * textScale))}px`
+                        : 0,
+                  }}
+                >
+                  <p
+                    className="font-display font-extrabold tracking-[0.03em] max-w-full break-words"
+                    style={{
+                      fontFamily: resolveFontStack(resolvedBibleTyp.fontFamily),
+                      fontSize: `${refFontPx}px`,
+                      color: resolvedBibleTyp.referenceColor,
+                      textShadow: bibleShadow,
+                      ...hdFontCrispCss,
+                    }}
+                  >
+                    {slide.reference}
+                    {slide.bibleVersion ? ` (${slide.bibleVersion})` : ''}
+                  </p>
+                  {resolvedBibleTyp.referencePosition === 'top' && (
+                    <div
+                      className="rounded-full"
+                      style={{
+                        marginTop: `${Math.max(2, Math.round(10 * textScale))}px`,
+                        height: `${Math.max(1, Math.round(3 * textScale))}px`,
+                        width: `${Math.max(24, Math.round(220 * textScale))}px`,
+                        backgroundColor: resolvedBibleTyp.referenceColor,
+                        opacity: 0.72,
+                      }}
+                    />
+                  )}
+                </div>
+              ) : null;
+
+              return (
+                <div
+                  key={`bible-${slide.id}-${slide.text}-${resolvedBibleTyp.textAnimation || 'fade'}-${animDurationMs}-${animationNonce}`}
+                  data-text-frame="true"
+                  data-bible-theme-id={resolvedBibleTyp.themeId || 'default'}
+                  className={`w-full max-w-full min-w-0 rounded-2xl ${bibleAnimClass}`}
+                  style={{
+                    boxSizing: 'border-box',
+                    animationDuration: `${animDurationMs}ms`,
+                    backgroundColor:
+                      resolvedBibleTyp.textBackgroundOpacity > 0
+                        ? `rgba(4, 7, 15, ${resolvedBibleTyp.textBackgroundOpacity})`
+                        : 'transparent',
+                    padding:
+                      resolvedBibleTyp.textBackgroundOpacity > 0
+                        ? `${Math.max(4, Math.round(30 * textScale))}px ${Math.max(6, Math.round(44 * textScale))}px`
+                        : '0',
+                  }}
+                >
+                  {resolvedBibleTyp.referencePosition === 'top' && refBadge}
+                  <div className="space-y-0.5 max-w-full min-w-0">
+                    {bibleLayout.lines.map((line, i) => (
+                      <p
+                        key={i}
+                        className="whitespace-pre-wrap break-words max-w-full min-w-0"
+                        style={{
+                          fontFamily: resolveFontStack(resolvedBibleTyp.fontFamily),
+                          fontWeight: resolvedBibleTyp.fontWeight,
+                          fontSize: `${bibleFontPx}px`,
+                          lineHeight: resolvedBibleTyp.lineHeight || 1.32,
+                          color: resolvedBibleTyp.textColor,
+                          textShadow: bibleShadow,
+                          overflowWrap: 'break-word',
+                          ...hdFontCrispCss,
+                          ...bibleStroke,
+                        }}
+                      >
+                        {line}
+                      </p>
+                    ))}
+                  </div>
+                  {resolvedBibleTyp.referencePosition === 'bottom' && refBadge}
+                </div>
+              );
+            })()
           ) : isVipFourEffect(typography.textEffect) ? (
             <div
               data-text-frame="true"
@@ -3446,18 +3646,19 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                   ? accentHex
                   : typography.textColor;
 
-              const computedLetterSpacing =
+              const trackingDeltaEm = layout.opticalLetterSpacingDeltaEm ?? 0;
+              const baseLetterSpacingEm =
                 effect === 'cinematic_tracking' || isCathedralCrest
-                  ? `${Math.max(typography.letterSpacingEm || 0.1, 0.08)}em`
+                  ? Math.max(typography.letterSpacingEm || 0.1, 0.08)
                   : isBlockbusterStack || motionStyle === 'concert_billboard'
-                  ? `${typography.letterSpacingEm ?? 0.01}em`
+                  ? typography.letterSpacingEm ?? 0.01
                   : isSerifContrastLead || (motionStyle === 'magazine_spread' && roleOverride === 'lead')
-                  ? '0.16em'
+                  ? 0.16
                   : isMixedItalicLine
-                  ? '0.02em'
-                  : typography.letterSpacingEm
-                  ? `${typography.letterSpacingEm}em`
-                  : undefined;
+                  ? 0.02
+                  : typography.letterSpacingEm ?? 0;
+              const finalTrackingEm = Number((baseLetterSpacingEm + trackingDeltaEm).toFixed(4));
+              const computedLetterSpacing = finalTrackingEm !== 0 ? `${finalTrackingEm}em` : undefined;
 
               const crispInkWidth = Math.max(1.2, Number((3.4 * textScale).toFixed(2)));
               const scriptInkWidth = Math.max(1.4, Number((4.8 * textScale).toFixed(2)));
@@ -3532,7 +3733,9 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                   fontStyle: isMixedItalicLine ? 'italic' : 'normal',
                   transform: isBrushSwoosh ? 'skewX(-5deg)' : undefined,
                   lineHeight:
-                    typeof typography.lineHeight === 'number' && Number.isFinite(typography.lineHeight)
+                    layout.effectiveLineHeight !== undefined
+                      ? Math.min(1.85, Math.max(0.88, layout.effectiveLineHeight))
+                      : typeof typography.lineHeight === 'number' && Number.isFinite(typography.lineHeight)
                       ? Math.min(1.85, Math.max(0.88, typography.lineHeight))
                       : isBlockbusterStack || motionStyle === 'poster_hero_stack'
                       ? 0.94
@@ -3912,14 +4115,44 @@ export const SlideCanvas = React.memo(function SlideCanvas({
               const showEchoGhost =
                 effect === 'stacked_echo_ghost' && (lineIdx === 0 || (totalLines > 1 && lineIdx === totalLines - 1));
 
+              const opticalX =
+                typeof layout.opticalScaleX === 'number' && layout.opticalScaleX < 0.995
+                  ? layout.opticalScaleX
+                  : null;
+              const opticalOrigin =
+                textAlign === 'left'
+                  ? 'left center'
+                  : textAlign === 'right'
+                  ? 'right center'
+                  : 'center center';
+              const mergedLineTransform =
+                [opticalX ? `scaleX(${opticalX})` : '', lineStyle.transform]
+                  .filter(Boolean)
+                  .join(' ') || undefined;
+              const lineWrapClass = opticalX ? 'whitespace-nowrap' : 'whitespace-pre-wrap break-words';
+
               if (effect === 'strip_bars') {
                 return (
                   <p
                     key={keyId}
-                    className={`whitespace-pre-wrap break-words ${extraClass} ${transitionClass}`}
+                    data-lyric-line={opticalX ? undefined : 'true'}
+                    className={`${opticalX ? 'flex justify-center items-center' : `${lineWrapClass}`} ${extraClass} ${transitionClass}`}
                     style={lineStyle}
                   >
-                    {styledContent}
+                    {opticalX ? (
+                      <span
+                        data-lyric-line="true"
+                        className="inline-block whitespace-nowrap"
+                        style={{
+                          transform: `scaleX(${opticalX})`,
+                          transformOrigin: opticalOrigin,
+                        }}
+                      >
+                        {styledContent}
+                      </span>
+                    ) : (
+                      styledContent
+                    )}
                   </p>
                 );
               }
@@ -3929,18 +4162,27 @@ export const SlideCanvas = React.memo(function SlideCanvas({
               const echoShiftX = Math.max(2, Math.round(10 * textScale));
               return (
                 <React.Fragment key={keyId}>
-                  <div className="ew-anim-line-wrap max-w-full min-w-0 relative">
+                  <div
+                    className={`ew-anim-line-wrap max-w-full min-w-0 relative ${
+                      opticalX ? `flex flex-col ${alignItemsClass}` : ''
+                    }`}
+                  >
                     {showEchoGhost && (
                       <p
                         aria-hidden="true"
-                        className={`whitespace-pre-wrap break-words max-w-full min-w-0 pointer-events-none select-none absolute inset-0 ${extraClass}`}
+                        className={`${lineWrapClass} ${opticalX ? '' : 'max-w-full'} min-w-0 pointer-events-none select-none absolute inset-0 ${extraClass}`}
                         style={{
                           ...textCss,
+                          maxWidth: opticalX ? 'none' : textCss.maxWidth,
+                          width: opticalX ? 'max-content' : textCss.width,
                           color: 'transparent',
                           WebkitTextFillColor: 'transparent',
                           WebkitTextStroke: `${Math.max(1, Number((2 * textScale).toFixed(2)))}px ${accentHex}`,
                           opacity: 0.28,
-                          transform: `translate(${echoShiftX}px, ${echoShiftY}px)`,
+                          transform: [opticalX ? `scaleX(${opticalX})` : '', `translate(${echoShiftX}px, ${echoShiftY}px)`]
+                            .filter(Boolean)
+                            .join(' '),
+                          transformOrigin: opticalX ? opticalOrigin : undefined,
                           textShadow: 'none',
                           backgroundColor: 'transparent',
                         }}
@@ -3948,7 +4190,17 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                         {formattedLine}
                       </p>
                     )}
-                    <p className={`whitespace-pre-wrap break-words max-w-full min-w-0 relative z-[1] ${extraClass}`} style={textCss}>
+                    <p
+                      data-lyric-line="true"
+                      className={`${lineWrapClass} ${opticalX ? '' : 'max-w-full'} min-w-0 relative z-[1] ${extraClass}`}
+                      style={{
+                        ...textCss,
+                        maxWidth: opticalX ? 'none' : textCss.maxWidth,
+                        width: opticalX ? 'max-content' : textCss.width,
+                        transform: mergedLineTransform,
+                        transformOrigin: opticalX ? opticalOrigin : textCss.transformOrigin,
+                      }}
+                    >
                       {isWordCascade ? (
                         renderLineWordsForAnim(styledContent, formattedLine, lineIdx * 105)
                       ) : (
@@ -3969,7 +4221,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
             if (isTwoWordsProgressive) {
               const activePx = Math.max(
                 8,
-                Math.round(Math.min(layout.fontSize, 300) * textScale)
+                Math.round(Math.min(layout.fontSize, 400) * textScale)
               );
               const nextPx = Math.max(
                 6,
@@ -4211,113 +4463,6 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                       {slide.bibleVersion ? ` (${slide.bibleVersion})` : ''}
                     </p>
                   )}
-                </div>
-              );
-            }
-
-            if (isScriptureSlide && bibleLayout) {
-              const bibleAnimClass = getTextAnimationClass(resolvedBibleTyp.textAnimation, 'fade');
-              const bibleFontPx = Math.max(7, Number((bibleLayout.fontSize * textScale).toFixed(2)));
-              const refBasePx = resolvedBibleTyp.referenceFontSize ?? Math.max(36, Math.round(bibleLayout.fontSize * 0.45));
-              const refFontPx = Math.max(6.5, Number((refBasePx * textScale).toFixed(2)));
-              const bibleShadow = resolvedBibleTyp.textShadow
-                ? `0 ${Math.max(1, Math.round(4 * textScale))}px ${Math.max(4, Math.round(20 * textScale))}px rgba(0,0,0,0.94), 0 ${Math.max(1, Math.round(2 * textScale))}px ${Math.max(2, Math.round(7 * textScale))}px rgba(0,0,0,0.85)`
-                : 'none';
-              const bibleStroke: React.CSSProperties = resolvedBibleTyp.textOutline
-                ? {
-                    WebkitTextStroke: `${Math.max(0.5, Number((4.5 * textScale).toFixed(2)))}px ${resolvedBibleTyp.outlineColor}`,
-                    paintOrder: 'stroke fill',
-                  }
-                : {};
-              const refBadge = slide.reference ? (
-                <div
-                  className={`flex flex-col max-w-full min-w-0 ${
-                    resolvedBibleTyp.textAlign === 'left'
-                      ? 'items-start'
-                      : resolvedBibleTyp.textAlign === 'right'
-                      ? 'items-end'
-                      : 'items-center'
-                  }`}
-                  style={{
-                    marginBottom:
-                      resolvedBibleTyp.referencePosition === 'top'
-                        ? `${Math.max(4, Math.round(24 * textScale))}px`
-                        : 0,
-                    marginTop:
-                      resolvedBibleTyp.referencePosition === 'bottom'
-                        ? `${Math.max(4, Math.round(26 * textScale))}px`
-                        : 0,
-                  }}
-                >
-                  <p
-                    className="font-display font-extrabold tracking-[0.03em] max-w-full break-words"
-                    style={{
-                      fontFamily: resolveFontStack(resolvedBibleTyp.fontFamily),
-                      fontSize: `${refFontPx}px`,
-                      color: resolvedBibleTyp.referenceColor,
-                      textShadow: bibleShadow,
-                      ...hdFontCrispCss,
-                    }}
-                  >
-                    {slide.reference}
-                    {slide.bibleVersion ? ` (${slide.bibleVersion})` : ''}
-                  </p>
-                  {resolvedBibleTyp.referencePosition === 'top' && (
-                    <div
-                      className="rounded-full"
-                      style={{
-                        marginTop: `${Math.max(2, Math.round(10 * textScale))}px`,
-                        height: `${Math.max(1, Math.round(3 * textScale))}px`,
-                        width: `${Math.max(24, Math.round(220 * textScale))}px`,
-                        backgroundColor: resolvedBibleTyp.referenceColor,
-                        opacity: 0.72,
-                      }}
-                    />
-                  )}
-                </div>
-              ) : null;
-
-              return (
-                <div
-                  key={`bible-${slide.id}-${slide.text}-${resolvedBibleTyp.textAnimation || 'fade'}-${animDurationMs}-${animationNonce}`}
-                  data-text-frame="true"
-                  className={`w-full max-w-full min-w-0 rounded-2xl ${bibleAnimClass}`}
-                  style={{
-                    boxSizing: 'border-box',
-                    animationDuration: `${animDurationMs}ms`,
-                    backgroundColor:
-                      resolvedBibleTyp.textBackgroundOpacity > 0
-                        ? `rgba(4, 7, 15, ${resolvedBibleTyp.textBackgroundOpacity})`
-                        : 'transparent',
-                    padding:
-                      resolvedBibleTyp.textBackgroundOpacity > 0
-                        ? `${Math.max(4, Math.round(30 * textScale))}px ${Math.max(6, Math.round(44 * textScale))}px`
-                        : '0',
-                  }}
-                >
-                  {resolvedBibleTyp.referencePosition === 'top' && refBadge}
-                  <div className="space-y-0.5 max-w-full min-w-0">
-                    {bibleLayout.lines.map((line, i) => (
-                      <p
-                        key={i}
-                        className="whitespace-pre-wrap break-words max-w-full min-w-0"
-                        style={{
-                          fontFamily: resolveFontStack(resolvedBibleTyp.fontFamily),
-                          fontWeight: resolvedBibleTyp.fontWeight,
-                          fontSize: `${bibleFontPx}px`,
-                          lineHeight: resolvedBibleTyp.lineHeight || 1.32,
-                          color: resolvedBibleTyp.textColor,
-                          textShadow: bibleShadow,
-                          overflowWrap: 'break-word',
-                          ...hdFontCrispCss,
-                          ...bibleStroke,
-                        }}
-                      >
-                        {line}
-                      </p>
-                    ))}
-                  </div>
-                  {resolvedBibleTyp.referencePosition === 'bottom' && refBadge}
                 </div>
               );
             }

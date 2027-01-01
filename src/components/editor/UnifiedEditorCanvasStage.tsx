@@ -4,10 +4,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Lock,
+  Maximize2,
   Move,
   Pause,
   Play,
   RotateCw,
+  Scissors,
   Unlock,
 } from 'lucide-react';
 import type {
@@ -56,6 +58,7 @@ interface UnifiedEditorCanvasStageProps {
   designDims: { width: number; height: number };
   computedFontSize: number;
   overflowsMinFont: boolean;
+  suggestSplit?: boolean;
   zoomPct: number;
   showGrid: boolean;
   snapEnabled: boolean;
@@ -69,6 +72,17 @@ interface UnifiedEditorCanvasStageProps {
   onSelectLayer: (layer: UnifiedLayerId, multi?: boolean) => void;
   onUpdateTypography: (patch: Partial<TypographyConfig>, recordHistory?: boolean) => void;
   onCommitHistorySnapshot: () => void;
+  onFitToMargin?: () => void;
+  onSmartSplitLyrics?: () => void;
+}
+
+interface MarginBreachState {
+  any: boolean;
+  left: boolean;
+  right: boolean;
+  top: boolean;
+  bottom: boolean;
+  clampedByGuard: boolean;
 }
 
 export function UnifiedEditorCanvasStage({
@@ -82,6 +96,7 @@ export function UnifiedEditorCanvasStage({
   designDims,
   computedFontSize,
   overflowsMinFont,
+  suggestSplit = false,
   zoomPct,
   showGrid,
   snapEnabled,
@@ -95,11 +110,21 @@ export function UnifiedEditorCanvasStage({
   onSelectLayer,
   onUpdateTypography,
   onCommitHistorySnapshot,
+  onFitToMargin,
+  onSmartSplitLyrics,
 }: UnifiedEditorCanvasStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [rects, setRects] = useState<Partial<Record<UnifiedLayerId, BoxRect>>>({});
   const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
   const [dragLabel, setDragLabel] = useState<string | null>(null);
+  const [marginBreach, setMarginBreach] = useState<MarginBreachState>({
+    any: false,
+    left: false,
+    right: false,
+    top: false,
+    bottom: false,
+    clampedByGuard: false,
+  });
 
   const typography = theme.typography;
   const isVip = isVipFourEffect(typography.textEffect);
@@ -126,6 +151,16 @@ export function UnifiedEditorCanvasStage({
           ['secondary', ['[data-unified-zone="secondary"]']],
         ];
 
+    const padPct = Math.min(24, Math.max(1, Number(typography.safeAreaPaddingPct ?? 4)));
+    const safeLeft = rr.left + (rr.width * padPct) / 100;
+    const safeRight = rr.right - (rr.width * padPct) / 100;
+    const safeTop = rr.top + (rr.height * padPct) / 100;
+    const safeBottom = rr.bottom - (rr.height * padPct) / 100;
+    let breachL = false;
+    let breachR = false;
+    let breachT = false;
+    let breachB = false;
+
     for (const [id, selectors] of queryMap) {
       let el: HTMLElement | null = null;
       for (const sel of selectors) {
@@ -144,8 +179,31 @@ export function UnifiedEditorCanvasStage({
         width: Math.min(rr.width - 4, Math.max(24, r.width + 8)),
         height: Math.min(rr.height - 4, Math.max(20, r.height + 4)),
       };
+      if (r.left < safeLeft - 3) breachL = true;
+      if (r.right > safeRight + 3) breachR = true;
+      if (r.top < safeTop - 3) breachT = true;
+      if (r.bottom > safeBottom + 3) breachB = true;
     }
+
+    root.querySelectorAll<HTMLElement>('[data-lyric-line="true"], [data-vip-layer]').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 2 && r.height <= 2) return;
+      if (r.left < safeLeft - 3) breachL = true;
+      if (r.right > safeRight + 3) breachR = true;
+      if (r.top < safeTop - 3) breachT = true;
+      if (r.bottom > safeBottom + 3) breachB = true;
+    });
+
+    const clampedByGuard = Boolean(root.querySelector('[data-vip-clamped="true"]'));
     setRects(next);
+    setMarginBreach({
+      any: breachL || breachR || breachT || breachB || clampedByGuard,
+      left: breachL,
+      right: breachR,
+      top: breachT,
+      bottom: breachB,
+      clampedByGuard,
+    });
   };
 
   useLayoutEffect(() => {
@@ -175,7 +233,7 @@ export function UnifiedEditorCanvasStage({
           measureZones();
         });
       });
-      mo.observe(root, { subtree: true, attributes: true, attributeFilter: ['style'] });
+      mo.observe(root, { subtree: true, attributes: true, attributeFilter: ['style', 'data-vip-clamped'] });
     }
     return () => {
       cancelled = true;
@@ -211,6 +269,8 @@ export function UnifiedEditorCanvasStage({
     typography.vipLine2RotateDeg,
     typography.vipHideLine1,
     typography.vipHideLine2,
+    typography.opticalFitEnabled,
+    typography.autoSafeGuard,
     typography.customLayoutZones,
     safeSlideIdx,
     activeSlide?.text,
@@ -532,7 +592,8 @@ export function UnifiedEditorCanvasStage({
     ? ['vip_line1', 'vip_line2']
     : ['primary', 'secondary'];
 
-  const safePad = Math.min(24, Math.max(1, typography.safeAreaPaddingPct ?? 6));
+  const safePad = Math.min(24, Math.max(1, typography.safeAreaPaddingPct ?? 4));
+  const isMarginAlert = marginBreach.any || overflowsMinFont;
 
   return (
     <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#080A10] relative overflow-hidden">
@@ -559,9 +620,9 @@ export function UnifiedEditorCanvasStage({
           {/* Canonical Single-Renderer Canvas Frame */}
           <div
             ref={stageRef}
-            className={`relative w-full overflow-hidden rounded-lg bg-black shadow-[0_24px_70px_rgba(0,0,0,0.85)] ring-1 ring-slate-700/70 select-none ${
-              is4x3 ? 'aspect-[4/3]' : is16x10 ? 'aspect-[16/10]' : 'aspect-video'
-            }`}
+            className={`relative w-full overflow-hidden rounded-lg bg-black shadow-[0_24px_70px_rgba(0,0,0,0.85)] ring-1 select-none ${
+              !previewOnly && isMarginAlert ? 'ring-rose-500/80' : 'ring-slate-700/70'
+            } ${is4x3 ? 'aspect-[4/3]' : is16x10 ? 'aspect-[16/10]' : 'aspect-video'}`}
           >
             <div className="w-full h-full pointer-events-none">
               <SlideCanvas
@@ -587,19 +648,25 @@ export function UnifiedEditorCanvasStage({
               />
             </div>
 
-            {/* Grid & Safe Area Guides */}
-            {!previewOnly && showGrid && (
+            {/* Grid & Real-Time Safe Margin Overlay */}
+            {!previewOnly && (showGrid || dragLabel !== null || isMarginAlert) && (
               <div className="pointer-events-none absolute inset-0 z-10" aria-hidden="true">
+                {showGrid && (
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      backgroundImage:
+                        'linear-gradient(to right, rgba(99,102,241,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(99,102,241,0.18) 1px, transparent 1px)',
+                      backgroundSize: '33.333% 33.333%',
+                    }}
+                  />
+                )}
                 <div
-                  className="absolute inset-0"
-                  style={{
-                    backgroundImage:
-                      'linear-gradient(to right, rgba(99,102,241,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(99,102,241,0.18) 1px, transparent 1px)',
-                    backgroundSize: '33.333% 33.333%',
-                  }}
-                />
-                <div
-                  className="absolute border border-dashed border-amber-400/55"
+                  className={`absolute border border-dashed transition-colors ${
+                    isMarginAlert
+                      ? 'border-rose-500/90 bg-rose-500/[0.03]'
+                      : 'border-amber-400/55'
+                  }`}
                   style={{
                     left: `${safePad}%`,
                     right: `${safePad}%`,
@@ -607,6 +674,30 @@ export function UnifiedEditorCanvasStage({
                     bottom: `${safePad}%`,
                   }}
                 />
+                {marginBreach.left && (
+                  <div
+                    className="absolute inset-y-0 left-0 w-1 bg-rose-500/75"
+                    style={{ left: `${safePad}%` }}
+                  />
+                )}
+                {marginBreach.right && (
+                  <div
+                    className="absolute inset-y-0 w-1 bg-rose-500/75"
+                    style={{ right: `${safePad}%` }}
+                  />
+                )}
+                {marginBreach.top && (
+                  <div
+                    className="absolute inset-x-0 h-1 bg-rose-500/75"
+                    style={{ top: `${safePad}%` }}
+                  />
+                )}
+                {marginBreach.bottom && (
+                  <div
+                    className="absolute inset-x-0 h-1 bg-rose-500/75"
+                    style={{ bottom: `${safePad}%` }}
+                  />
+                )}
               </div>
             )}
 
@@ -722,12 +813,51 @@ export function UnifiedEditorCanvasStage({
             )}
           </div>
 
-          {overflowsMinFont && !previewOnly && (
-            <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-amber-400/35 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-              <span>
-                Teks mendekati atau melebihi batas margin saat ukuran terkunci. Perkecil font, lebarkan area teks, atau ubah mode ke Smart Auto.
-              </span>
+          {!previewOnly && (isMarginAlert || suggestSplit) && (
+            <div
+              role="status"
+              className={`mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-[11px] ${
+                isMarginAlert
+                  ? 'border-rose-400/45 bg-rose-500/12 text-rose-100'
+                  : 'border-indigo-400/35 bg-indigo-500/10 text-indigo-100'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isMarginAlert ? 'text-rose-300' : 'text-indigo-300'
+                  }`}
+                />
+                <span>
+                  {isMarginAlert
+                    ? marginBreach.clampedByGuard
+                      ? 'Item VIP ditahan oleh Pagar Margin Aman agar tidak terpotong di tepi proyektor.'
+                      : 'Teks mendekati atau keluar dari batas margin aman.'
+                    : 'Bait lirik ini cukup padat — pecah otomatis agar font bisa tampil lebih besar dan rapi.'}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {isMarginAlert && onFitToMargin && (
+                  <button
+                    type="button"
+                    onClick={onFitToMargin}
+                    className="h-7 px-2.5 rounded-md border border-indigo-400/50 bg-indigo-600 hover:bg-indigo-500 text-[11px] font-medium text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <Maximize2 className="h-3 w-3" />
+                    <span>Pas-kan ke Margin</span>
+                  </button>
+                )}
+                {suggestSplit && onSmartSplitLyrics && (
+                  <button
+                    type="button"
+                    onClick={onSmartSplitLyrics}
+                    className="h-7 px-2.5 rounded-md border border-slate-600 bg-slate-900 hover:bg-slate-800 text-[11px] font-medium text-slate-100 inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <Scissors className="h-3 w-3 text-amber-300" />
+                    <span>Pecah Cerdas Bait</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>

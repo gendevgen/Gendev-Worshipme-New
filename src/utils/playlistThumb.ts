@@ -1,4 +1,5 @@
 import type {
+  BibleTypographyConfig,
   MediaItem,
   MotionBackdropPreset,
   MotionEngineConfig,
@@ -7,6 +8,7 @@ import type {
   WorshipTheme,
 } from '@/src/types';
 import { isMotionEngine2Preset } from '@/src/components/MotionCanvasRenderer';
+import { DEFAULT_BIBLE_TYPOGRAPHY } from '@/src/utils/worshipThemes';
 import { extractYouTubeVideoId, getYouTubeThumbnailUrl } from '@/src/utils/youtube';
 import {
   probeLocalMediaMetadata,
@@ -276,6 +278,7 @@ function resolveVisualBackdropDescriptor(
 export interface ResolvePlaylistThumbContext {
   themes?: WorshipTheme[];
   defaultTheme?: WorshipTheme;
+  bibleTypography?: BibleTypographyConfig;
   songThemeMap?: Record<string, string>;
   mediaThumbnailMap?: Map<string, string>;
 }
@@ -391,7 +394,26 @@ export function resolvePlaylistThumbDescriptor(
     };
   }
 
-  // 3) All non-media items (Lagu, Khotbah, Doa-Doa, Pengumuman, Jadwal, Alkitab, Countdown)
+  // 2B) Bible Scripture items always use the dedicated Bible Theme (never the Song defaultTheme)
+  if (item.type === 'bible') {
+    const bt = ctx.bibleTypography || DEFAULT_BIBLE_TYPOGRAPHY;
+    return resolveVisualBackdropDescriptor(
+      {
+        backgroundType: bt.backgroundType || DEFAULT_BIBLE_TYPOGRAPHY.backgroundType || 'image',
+        backgroundUrl: bt.backgroundUrl || DEFAULT_BIBLE_TYPOGRAPHY.backgroundUrl,
+        motionPreset: bt.motionPreset,
+        backgroundColor: bt.backgroundColor || DEFAULT_BIBLE_TYPOGRAPHY.backgroundColor,
+      },
+      {
+        themeName: 'Tema Alkitab',
+        hasCustomTheme: false,
+        mediaThumbnailMap,
+        sourceId: item.sourceId,
+      }
+    );
+  }
+
+  // 3) All non-media items (Lagu, Khotbah, Doa-Doa, Pengumuman, Jadwal, Countdown)
   // Priority 1: Active playlistThemeOverride pointing to an existing theme (stays in sync when theme is edited)
   if (overrideTheme) {
     return resolveVisualBackdropDescriptor(overrideTheme, {

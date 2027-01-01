@@ -240,6 +240,8 @@ describe('unifiedEditorAdapter', () => {
         vipHideLine2: false,
         vipSecondaryColor: '#FDE047',
         vipBandColor: '#B91C1C',
+        opticalFitEnabled: false,
+        autoSafeGuard: false,
         customLayoutZones: {
           double_line: {
             xPct: 0,
@@ -277,6 +279,8 @@ describe('unifiedEditorAdapter', () => {
     expect(imported[0].typography.vipHideLine2).toBe(false);
     expect(imported[0].typography.vipSecondaryColor).toBe('#FDE047');
     expect(imported[0].typography.vipBandColor).toBe('#B91C1C');
+    expect(imported[0].typography.opticalFitEnabled).toBe(false);
+    expect(imported[0].typography.autoSafeGuard).toBe(false);
     expect(imported[0].typography.customLayoutZones?.double_line?.widthPct).toBe(86);
   });
 });

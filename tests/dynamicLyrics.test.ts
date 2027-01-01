@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_TYPOGRAPHY,
+  EXAMPLE_THEME_LYRICS,
   computeDynamicLayout,
+  computeOptimalFitPatchForSlide,
   computeSlideAwareLayout,
   computeTwoLineGroupLayout,
   deduplicateSongLyrics,
@@ -11,6 +13,7 @@ import {
   resolveDesignResolution,
   resolveFontStack,
   splitLineAtWordBoundary,
+  splitLongStanzasSmartly,
 } from '../src/utils/dynamicLyrics';
 
 const SAMPLE_LYRICS = `[Bait 1]
@@ -895,6 +898,140 @@ Sebab kasih setia-Mu besar sampai ke langit dan kebenaran-Mu sampai ke awan-awan
     );
     expect(progHigh.fontSize).toBeLessThan(220);
     expect(progHigh.fontSize).toBeGreaterThanOrEqual(DEFAULT_TYPOGRAPHY.minFontSize);
+  });
+
+  it('wraps long single lines cleanly without leaving single-word orphan lines', () => {
+    const res = computeDynamicLayout(
+      'Segala perkara dapat kutanggung di dalam Dia yang memberi kekuatan kepadaku Tuhan',
+      {
+        ...DEFAULT_TYPOGRAPHY,
+        autoFitMode: 'fit_stanza',
+        maxFontSize: 120,
+        minFontSize: 44,
+        opticalFitEnabled: true,
+        maxWidthPct: 86,
+      },
+      1920,
+      1080
+    );
+    expect(res.lines.length).toBeGreaterThanOrEqual(2);
+    for (const ln of res.lines) {
+      expect(ln.trim().split(/\s+/).length).toBeGreaterThanOrEqual(2);
+    }
+    expect(res.overflowsMinFont).toBe(false);
+  });
+
+  it('uses Optical Fit (scaleX + condensed height) to keep font taller inside safe width than non-optical mode', () => {
+    const line = 'Segala yang tlah Kau perbuat di dalam hidupku';
+    const base = {
+      ...DEFAULT_TYPOGRAPHY,
+      autoFitMode: 'fit_width' as const,
+      maxFontSize: 160,
+      minFontSize: 44,
+      maxWidthPct: 86,
+      safeAreaPaddingPct: 6,
+    };
+    const withOptical = computeDynamicLayout(line, { ...base, opticalFitEnabled: true }, 1920, 1080);
+    const noOptical = computeDynamicLayout(line, { ...base, opticalFitEnabled: false }, 1920, 1080);
+    expect(withOptical.fontSize).toBeGreaterThanOrEqual(noOptical.fontSize);
+    expect(withOptical.overflowsMinFont).toBe(false);
+    if (withOptical.opticalScaleX !== undefined) {
+      expect(withOptical.opticalScaleX).toBeGreaterThanOrEqual(0.84);
+      expect(withOptical.opticalScaleX).toBeLessThan(1);
+    }
+  });
+
+  it('splitLongStanzasSmartly breaks dense 4-line EXAMPLE_THEME_LYRICS stanzas cleanly into max 2-line slides while preserving headers', () => {
+    const res = splitLongStanzasSmartly(EXAMPLE_THEME_LYRICS);
+    expect(res.changed).toBe(true);
+    expect(res.splitCount).toBeGreaterThanOrEqual(2);
+    expect(res.lyrics).toContain('[Bait 1]');
+    expect(res.lyrics).toContain('[Chorus]');
+    const slides = generateSlidesFromLyrics(res.lyrics, 'paragraph');
+    expect(slides.length).toBeGreaterThanOrEqual(4);
+    for (const s of slides) {
+      expect(s.lines.length).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('computeOptimalFitPatchForSlide produces non-overflowing margin-safe patches for both Standard and VIP themes', () => {
+    const longVerse =
+      'Dari semula tlah Kau tetapkan\nHidupku dalam tanganMu dalam rencanaMu Tuhan\nRencana indah tlah Kau siapkan\nBagi masa depanku yang penuh harapan';
+    const stdPatch = computeOptimalFitPatchForSlide(
+      longVerse,
+      {
+        ...DEFAULT_TYPOGRAPHY,
+        autoFitMode: 'manual',
+        manualFontSize: 280,
+        maxFontSize: 280,
+        offsetX: 25,
+        offsetY: 18,
+        maxWidthPct: 98,
+      },
+      { width: 1920, height: 1080 }
+    );
+    expect(stdPatch.opticalFitEnabled).toBe(true);
+    expect(stdPatch.autoSafeGuard).toBe(true);
+    expect(stdPatch.manualFontSize).toBeLessThan(160);
+    expect(Math.abs(stdPatch.offsetX ?? 0)).toBeLessThanOrEqual(6);
+    expect(Math.abs(stdPatch.offsetY ?? 0)).toBeLessThanOrEqual(8);
+
+    const vipPatch = computeOptimalFitPatchForSlide(
+      'Smua baik.. Smua baik..\nSegala yang tlah Kau perbuat di dalam hidupku',
+      {
+        ...DEFAULT_TYPOGRAPHY,
+        textEffect: 'vip_worship_banner',
+        autoFitMode: 'manual',
+        manualFontSize: 240,
+        maxFontSize: 240,
+        vipLine1Scale: 2.4,
+        vipLine2Scale: 2.1,
+        vipLine1OffsetX: 600,
+        vipLine2OffsetY: 360,
+      },
+      { width: 1920, height: 1080 }
+    );
+    expect(vipPatch.opticalFitEnabled).toBe(true);
+    expect(vipPatch.autoSafeGuard).toBe(true);
+    expect(vipPatch.vipLine1Scale).toBeLessThanOrEqual(1.35);
+    expect(vipPatch.vipLine2Scale).toBeLessThanOrEqual(1.35);
+    expect(vipPatch.vipLine1OffsetX).toBeLessThanOrEqual(280);
+    expect(vipPatch.vipLine2OffsetY).toBeLessThanOrEqual(170);
+  });
+
+  it('sizes canonical EXAMPLE_THEME_LYRICS ("Smua Baik") cleanly across all 5 display modes without overflow', () => {
+    const modes = [
+      'single_line',
+      'double_line',
+      'paragraph',
+      'progressive',
+      'two_words_progressive',
+    ] as const;
+
+    for (const mode of modes) {
+      const slides = generateSlidesFromLyrics(EXAMPLE_THEME_LYRICS, mode);
+      expect(slides.length).toBeGreaterThanOrEqual(2);
+      const typ = {
+        ...DEFAULT_TYPOGRAPHY,
+        displayMode: mode,
+        autoFitMode: 'fit_stanza' as const,
+        opticalFitEnabled: true,
+        autoSafeGuard: true,
+      };
+      for (const s of slides) {
+        const layout = computeSlideAwareLayout(
+          s.text || '',
+          s,
+          slides,
+          (item) => item.text || '',
+          typ,
+          1920,
+          1080
+        );
+        expect(layout.overflowsMinFont).toBe(false);
+        expect(layout.fontSize).toBeGreaterThanOrEqual(DEFAULT_TYPOGRAPHY.minFontSize);
+      }
+    }
   });
 });
 

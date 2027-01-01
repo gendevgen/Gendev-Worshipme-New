@@ -12,8 +12,10 @@ import {
   Layers,
   LayoutGrid,
   Lock,
+  Music,
   Palette,
   Plus,
+  Scissors,
   Search,
   Shapes,
   Sparkles,
@@ -51,7 +53,7 @@ import {
   LYRICS_MODE_OPTIONS,
   UNIFIED_LAYOUT_PRESETS,
 } from '@/src/utils/unifiedEditorAdapter';
-import { deduplicateSongLyrics } from '@/src/utils/dynamicLyrics';
+import { EXAMPLE_THEME_LYRICS, deduplicateSongLyrics } from '@/src/utils/dynamicLyrics';
 import {
   formatLyricsEnterPerBaris,
   runGeneralLyricsCleanup,
@@ -117,6 +119,7 @@ interface UnifiedEditorLeftSidebarProps {
   onOpenAiThemeStudio?: () => void;
   onDeleteTheme?: () => void;
   canDeleteTheme: boolean;
+  onSmartSplitLyrics?: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -152,6 +155,7 @@ export function UnifiedEditorLeftSidebar({
   onOpenAiThemeStudio,
   onDeleteTheme,
   canDeleteTheme,
+  onSmartSplitLyrics,
   onNotify,
 }: UnifiedEditorLeftSidebarProps) {
   const [assetFilter, setAssetFilter] = useState<'themes' | 'motion2' | 'classic' | 'media' | 'color'>('themes');
@@ -451,6 +455,31 @@ export function UnifiedEditorLeftSidebar({
               >
                 <Wand2 className="h-3 w-3" /> Bersihkan Semua
               </button>
+              {onSmartSplitLyrics && (
+                <button
+                  type="button"
+                  disabled={lyricsBusy}
+                  onClick={onSmartSplitLyrics}
+                  title="Pecah otomatis bait lirik panjang menjadi maksimal 2 baris per slide"
+                  className="h-7 px-2 rounded-md border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-[11px] text-emerald-100 inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Scissors className="h-3 w-3 text-emerald-300" /> Pecah Bait
+                </button>
+              )}
+              {editorMode === 'theme' && (
+                <button
+                  type="button"
+                  disabled={lyricsBusy}
+                  onClick={() => {
+                    onChangeSampleLyrics(EXAMPLE_THEME_LYRICS);
+                    onNotify('Contoh lirik "Smua Baik" (Bait 1 + Chorus) dimuat.');
+                  }}
+                  title='Muat contoh lirik lengkap "Smua Baik" untuk uji semua format tema'
+                  className="h-7 px-2 rounded-md border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-[11px] text-amber-100 inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Music className="h-3 w-3 text-amber-300" /> Contoh Smua Baik
+                </button>
+              )}
             </div>
 
             <label className="block space-y-1">
