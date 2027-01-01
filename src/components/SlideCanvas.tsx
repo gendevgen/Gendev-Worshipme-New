@@ -2521,6 +2521,19 @@ export const SlideCanvas = React.memo(function SlideCanvas({
               ? 'inset-0 w-full h-full object-contain bg-black'
               : '-inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] max-w-none object-cover'
           }`}
+          style={
+            !isRoutedVideo && (typography.backgroundPosition || typography.backgroundSize)
+              ? {
+                  objectPosition: typography.backgroundPosition || undefined,
+                  objectFit:
+                    typography.backgroundSize === 'contain'
+                      ? 'contain'
+                      : typography.backgroundSize === 'auto'
+                      ? 'none'
+                      : 'cover',
+                }
+              : undefined
+          }
         />
       ) : bgType !== 'color' && bgUrl && !imgFailed ? (
         <img
@@ -2535,6 +2548,20 @@ export const SlideCanvas = React.memo(function SlideCanvas({
               ? 'inset-0 w-full h-full object-contain bg-black'
               : '-inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] max-w-none object-cover'
           }`}
+          style={
+            !(slide?.imageFit === 'contain' || slide?.isVisualSlide) &&
+            (typography.backgroundPosition || typography.backgroundSize)
+              ? {
+                  objectPosition: typography.backgroundPosition || undefined,
+                  objectFit:
+                    typography.backgroundSize === 'contain'
+                      ? 'contain'
+                      : typography.backgroundSize === 'auto'
+                      ? 'none'
+                      : 'cover',
+                }
+              : undefined
+          }
         />
       ) : null}
 
@@ -3104,6 +3131,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
           ) : isVipFourEffect(typography.textEffect) ? (
             <div
               data-text-frame="true"
+              data-unified-zone="primary"
               className={`w-full h-full flex items-center justify-center ${transitionClass}`}
               style={{ animationDuration: `${animDurationMs}ms` }}
             >
@@ -3674,11 +3702,21 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                 effect === 'kinetic_corner_brackets'
                   ? 'fit-content'
                   : '100%',
-              maxWidth: `${resolvedMaxWidthPct}%`,
+              maxWidth: `${
+                typography.customLayoutZones?.[typography.displayMode]?.widthPct
+                  ? Math.min(100, Math.max(30, typography.customLayoutZones[typography.displayMode]!.widthPct!))
+                  : resolvedMaxWidthPct
+              }%`,
               marginLeft: textAlign === 'left' ? 0 : 'auto',
               marginRight: textAlign === 'right' ? 0 : 'auto',
+              visibility:
+                typography.customLayoutZones?.[typography.displayMode]?.visible === false
+                  ? 'hidden'
+                  : undefined,
               opacity:
-                typeof typography.textOpacity === 'number' && Number.isFinite(typography.textOpacity)
+                typography.customLayoutZones?.[typography.displayMode]?.visible === false
+                  ? 0
+                  : typeof typography.textOpacity === 'number' && Number.isFinite(typography.textOpacity)
                   ? Math.max(0.1, Math.min(1, typography.textOpacity))
                   : 1,
               transform:
@@ -3942,6 +3980,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                   <div
                     key={`twp-active-${slide.id}-${twoWordsData.activeLines.join('|')}-${effect}-${motionStyle}-${typography.textAnimation || typography.transition || 'none'}-${animDurationMs}-${animationNonce}`}
                     data-text-frame="true"
+                    data-unified-zone="primary"
                     className={`flex flex-col ${alignItemsClass}`}
                     style={activeFrameStyle}
                   >
@@ -3971,10 +4010,14 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                   {twoWordsData.previewLines.length > 0 && (
                     <div
                       key={`twp-next-${slide.id}-${twoWordsData.previewLines.join('|')}`}
+                      data-unified-zone="secondary"
                       className={`w-full max-w-full min-w-0 flex flex-col ${alignItemsClass} transition-opacity duration-300 ease-out`}
                       style={{
                         marginTop: `${Math.max(4, Math.round(28 * textScale))}px`,
                         rowGap: `${Math.max(1, Math.round(6 * textScale))}px`,
+                        transform: typography.customLayoutZones?.[typography.displayMode]?.secondaryOffsetYPct
+                          ? `translateY(${typography.customLayoutZones[typography.displayMode]!.secondaryOffsetYPct!}%)`
+                          : undefined,
                       }}
                     >
                       {twoWordsData.previewLines.map((nextLn, i) => (
@@ -4132,6 +4175,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                   {/* Group Container: Line 1 & Line 2 share ONE unified font size & stable vertical anchor */}
                   <div
                     data-text-frame="true"
+                    data-unified-zone="primary"
                     className={`w-full flex flex-col ${alignItemsClass}`}
                     style={activeFrameStyle}
                   >
@@ -4286,6 +4330,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                 <div
                   key={`kinetic-${slide.id}-${displayText}-${effect}-${motionStyle}-${typography.textAnimation || typography.transition || 'none'}-${animDurationMs}-${animationNonce}`}
                   data-text-frame="true"
+                  data-unified-zone="primary"
                   className={`w-full flex flex-col justify-center ${alignItemsClass}`}
                   style={activeFrameStyle}
                 >
@@ -4331,6 +4376,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
               <div
                 key={`${slide.id}-${displayText}-${effect}-${motionStyle}-${typography.textAnimation || typography.transition || 'none'}-${animDurationMs}-${animationNonce}`}
                 data-text-frame="true"
+                data-unified-zone="primary"
                 className={`w-full rounded-xl flex flex-col ${alignItemsClass}`}
                 style={activeFrameStyle}
               >

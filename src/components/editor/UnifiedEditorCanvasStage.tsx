@@ -1,0 +1,681 @@
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Lock,
+  Move,
+  Pause,
+  Play,
+  RotateCw,
+  Unlock,
+} from 'lucide-react';
+import type {
+  MotionEngineConfig,
+  SlideContent,
+  TypographyConfig,
+  WorshipTheme,
+} from '@/src/types';
+import { SlideCanvas } from '@/src/components/SlideCanvas';
+import { isVipFourEffect } from '@/src/utils/vipFourThemes';
+import { snapRelativeCoordinate } from '@/src/utils/unifiedEditorAdapter';
+
+export type UnifiedLayerId =
+  | 'background'
+  | 'overlay'
+  | 'primary'
+  | 'secondary'
+  | 'vip_line1'
+  | 'vip_line2';
+
+interface BoxRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+const PREVIEW_RESOLUTIONS = [
+  { id: '1920x1080', label: '1920×1080 (16:9 FHD)' },
+  { id: '1600x900', label: '1600×900 (16:9 HD+)' },
+  { id: '1366x768', label: '1366×768 (16:9 HD)' },
+  { id: '1280x720', label: '1280×720 (720p)' },
+  { id: '1280x800', label: '1280×800 (16:10)' },
+  { id: '1440x1080', label: '1440×1080 (4:3)' },
+  { id: 'auto', label: 'Auto (Layar Proyektor)' },
+];
+
+interface UnifiedEditorCanvasStageProps {
+  theme: WorshipTheme;
+  motionConfig: MotionEngineConfig;
+  slides: SlideContent[];
+  slideIndex: number;
+  onSlideIndexChange: (idx: number) => void;
+  previewResolution: string;
+  onResolutionChange: (res: string) => void;
+  designDims: { width: number; height: number };
+  computedFontSize: number;
+  overflowsMinFont: boolean;
+  zoomPct: number;
+  showGrid: boolean;
+  snapEnabled: boolean;
+  previewOnly: boolean;
+  motionPaused: boolean;
+  onToggleMotionPaused: () => void;
+  animNonce: number;
+  onReplayAnimation: () => void;
+  selectedLayers: UnifiedLayerId[];
+  lockedLayers: Partial<Record<UnifiedLayerId, boolean>>;
+  onSelectLayer: (layer: UnifiedLayerId, multi?: boolean) => void;
+  onUpdateTypography: (patch: Partial<TypographyConfig>, recordHistory?: boolean) => void;
+  onCommitHistorySnapshot: () => void;
+}
+
+export function UnifiedEditorCanvasStage({
+  theme,
+  motionConfig,
+  slides,
+  slideIndex,
+  onSlideIndexChange,
+  previewResolution,
+  onResolutionChange,
+  designDims,
+  computedFontSize,
+  overflowsMinFont,
+  zoomPct,
+  showGrid,
+  snapEnabled,
+  previewOnly,
+  motionPaused,
+  onToggleMotionPaused,
+  animNonce,
+  onReplayAnimation,
+  selectedLayers,
+  lockedLayers,
+  onSelectLayer,
+  onUpdateTypography,
+  onCommitHistorySnapshot,
+}: UnifiedEditorCanvasStageProps) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [rects, setRects] = useState<Partial<Record<UnifiedLayerId, BoxRect>>>({});
+  const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
+  const [dragLabel, setDragLabel] = useState<string | null>(null);
+
+  const typography = theme.typography;
+  const isVip = isVipFourEffect(typography.textEffect);
+  const safeSlideIdx = Math.min(Math.max(0, slideIndex), Math.max(0, slides.length - 1));
+  const activeSlide = slides[safeSlideIdx] || slides[0];
+  const nextSlide = slides[safeSlideIdx + 1] || null;
+  const is4x3 = previewResolution === '1440x1080';
+  const is16x10 = previewResolution === '1280x800';
+
+  const measureZones = () => {
+    const root = stageRef.current;
+    if (!root) return;
+    const rr = root.getBoundingClientRect();
+    if (rr.width <= 0 || rr.height <= 0) return;
+
+    const next: Partial<Record<UnifiedLayerId, BoxRect>> = {};
+    const queryMap: Array<[UnifiedLayerId, string]> = isVip
+      ? [
+          ['vip_line1', '[data-vip-layer="line1"]'],
+          ['vip_line2', '[data-vip-layer="line2"]'],
+        ]
+      : [
+          ['primary', '[data-unified-zone="primary"]'],
+          ['secondary', '[data-unified-zone="secondary"]'],
+        ];
+
+    for (const [id, selector] of queryMap) {
+      const el = root.querySelector<HTMLElement>(selector);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 4 || r.height <= 4) continue;
+      next[id] = {
+        left: Math.max(2, r.left - rr.left - 4),
+        top: Math.max(2, r.top - rr.top - 2),
+        width: Math.min(rr.width - 4, Math.max(24, r.width + 8)),
+        height: Math.min(rr.height - 4, Math.max(20, r.height + 4)),
+      };
+    }
+    setRects(next);
+  };
+
+  useLayoutEffect(() => {
+    measureZones();
+    const raf = requestAnimationFrame(measureZones);
+    const t1 = window.setTimeout(measureZones, 140);
+    const t2 = window.setTimeout(measureZones, 420);
+    let cancelled = false;
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!cancelled) measureZones();
+      });
+    }
+    const root = stageRef.current;
+    let ro: ResizeObserver | null = null;
+    if (root && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => measureZones());
+      ro.observe(root);
+    }
+    let mo: MutationObserver | null = null;
+    if (root && typeof MutationObserver !== 'undefined') {
+      let pending = 0;
+      mo = new MutationObserver(() => {
+        if (pending) return;
+        pending = requestAnimationFrame(() => {
+          pending = 0;
+          measureZones();
+        });
+      });
+      mo.observe(root, { subtree: true, attributes: true, attributeFilter: ['style'] });
+    }
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      ro?.disconnect();
+      mo?.disconnect();
+    };
+  }, [
+    theme.id,
+    typography.displayMode,
+    typography.maxFontSize,
+    typography.manualFontSize,
+    typography.maxWidthPct,
+    typography.safeAreaPaddingPct,
+    typography.offsetX,
+    typography.offsetY,
+    typography.textAlign,
+    typography.verticalAlign,
+    typography.textEffect,
+    typography.vipLine1Scale,
+    typography.vipLine2Scale,
+    typography.vipOffsetY,
+    safeSlideIdx,
+    activeSlide?.text,
+    zoomPct,
+    previewResolution,
+  ]);
+
+  const startDragMove = (e: React.PointerEvent, layer: UnifiedLayerId) => {
+    if (previewOnly || lockedLayers[layer]) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onSelectLayer(layer, e.shiftKey);
+
+    const root = stageRef.current;
+    const rr = root?.getBoundingClientRect();
+    const stageW = rr?.width || 640;
+    const stageH = rr?.height || 360;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    onCommitHistorySnapshot();
+
+    if (isVip) {
+      const startOffsetY = typography.vipOffsetY ?? 0;
+      const pxRatio = 1080 / Math.max(120, stageH);
+      setDragLabel(`Y: ${startOffsetY}px`);
+
+      const onMove = (ev: PointerEvent) => {
+        let nextY = Math.round((startOffsetY + (ev.clientY - startY) * pxRatio) / 4) * 4;
+        if (snapEnabled && Math.abs(nextY) <= 18) {
+          nextY = 0;
+          setGuides({ x: null, y: 0 });
+        } else {
+          setGuides({ x: null, y: null });
+        }
+        nextY = Math.min(240, Math.max(-240, nextY));
+        setDragLabel(nextY === 0 ? 'Tengah (0px)' : `Y: ${nextY > 0 ? '+' : ''}${nextY}px`);
+        onUpdateTypography({ vipOffsetY: nextY }, false);
+      };
+      const onUp = () => {
+        setGuides({ x: null, y: null });
+        setDragLabel(null);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      return;
+    }
+
+    if (layer === 'secondary') {
+      const currentZone = typography.customLayoutZones?.[typography.displayMode] || {};
+      const startSecY = currentZone.secondaryOffsetYPct ?? 0;
+      const onMove = (ev: PointerEvent) => {
+        const deltaYPct = ((ev.clientY - startY) / stageH) * 100;
+        const snapped = snapEnabled
+          ? snapRelativeCoordinate(startSecY + deltaYPct, [0, -8, 8], 1.5)
+          : { snapped: Math.round((startSecY + deltaYPct) * 2) / 2, guide: null };
+        const clamped = Math.min(30, Math.max(-30, snapped.snapped));
+        setDragLabel(`Lanjutan Y: ${clamped > 0 ? '+' : ''}${clamped}%`);
+        setGuides({ x: null, y: snapped.guide });
+        onUpdateTypography(
+          {
+            customLayoutZones: {
+              ...(typography.customLayoutZones || {}),
+              [typography.displayMode]: { ...currentZone, secondaryOffsetYPct: clamped },
+            },
+          },
+          false
+        );
+      };
+      const onUp = () => {
+        setGuides({ x: null, y: null });
+        setDragLabel(null);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      return;
+    }
+
+    const startOffX = typography.offsetX ?? 0;
+    const startOffY = typography.offsetY ?? 0;
+    setDragLabel(`X: ${startOffX}% · Y: ${startOffY}%`);
+
+    const onMove = (ev: PointerEvent) => {
+      const rawX = startOffX + ((ev.clientX - startX) / stageW) * 100;
+      const rawY = startOffY + ((ev.clientY - startY) / stageH) * 100;
+      const snapX = snapEnabled ? snapRelativeCoordinate(rawX, [0, -10, 10], 1.6) : { snapped: Math.round(rawX), guide: null };
+      const snapY = snapEnabled ? snapRelativeCoordinate(rawY, [0, -12, 12], 1.6) : { snapped: Math.round(rawY), guide: null };
+      const nextX = Math.min(30, Math.max(-30, Math.round(snapX.snapped * 2) / 2));
+      const nextY = Math.min(30, Math.max(-30, Math.round(snapY.snapped * 2) / 2));
+      setGuides({ x: snapX.guide, y: snapY.guide });
+      setDragLabel(`X: ${nextX > 0 ? '+' : ''}${nextX}% · Y: ${nextY > 0 ? '+' : ''}${nextY}%`);
+      onUpdateTypography({ offsetX: nextX, offsetY: nextY }, false);
+    };
+    const onUp = () => {
+      setGuides({ x: null, y: null });
+      setDragLabel(null);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const startResizeHandle = (
+    e: React.PointerEvent,
+    layer: UnifiedLayerId,
+    handle: 'nw' | 'ne' | 'sw' | 'se' | 'e' | 'w'
+  ) => {
+    if (previewOnly || lockedLayers[layer]) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onSelectLayer(layer, false);
+    onCommitHistorySnapshot();
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const stageW = stageRef.current?.getBoundingClientRect().width || 640;
+
+    if (isVip && (layer === 'vip_line1' || layer === 'vip_line2')) {
+      const startScale =
+        layer === 'vip_line1' ? typography.vipLine1Scale ?? 1 : typography.vipLine2Scale ?? 1;
+      const dirX = handle === 'ne' || handle === 'se' || handle === 'e' ? 1 : -1;
+      const dirY = handle === 'sw' || handle === 'se' ? 1 : handle === 'nw' || handle === 'ne' ? -1 : 0;
+      const onMove = (ev: PointerEvent) => {
+        const delta =
+          ((ev.clientX - startX) * dirX * 0.6 + (ev.clientY - startY) * dirY * 0.7) / 140;
+        const nextScale = Number(Math.min(2.2, Math.max(0.4, startScale + delta)).toFixed(2));
+        setDragLabel(
+          `${layer === 'vip_line1' ? 'Baris 1' : 'Baris 2'}: ${Math.round(nextScale * 100)}%`
+        );
+        onUpdateTypography(
+          layer === 'vip_line1' ? { vipLine1Scale: nextScale } : { vipLine2Scale: nextScale },
+          false
+        );
+      };
+      const onUp = () => {
+        setDragLabel(null);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      return;
+    }
+
+    // Standard side resize adjusts width %; corner resize scales font size cleanly
+    if (handle === 'e' || handle === 'w') {
+      const startW = typography.customLayoutZones?.[typography.displayMode]?.widthPct ?? typography.maxWidthPct ?? 92;
+      const dirX = handle === 'e' ? 1 : -1;
+      const onMove = (ev: PointerEvent) => {
+        const deltaPct = (((ev.clientX - startX) * dirX) / Math.max(200, stageW)) * 180;
+        const nextW = Math.min(100, Math.max(40, Math.round(startW + deltaPct)));
+        setDragLabel(`Lebar Area: ${nextW}%`);
+        onUpdateTypography(
+          {
+            maxWidthPct: nextW,
+            customLayoutZones: {
+              ...(typography.customLayoutZones || {}),
+              [typography.displayMode]: {
+                ...(typography.customLayoutZones?.[typography.displayMode] || {}),
+                widthPct: nextW,
+              },
+            },
+          },
+          false
+        );
+      };
+      const onUp = () => {
+        setDragLabel(null);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      return;
+    }
+
+    const startSize = typography.manualFontSize || typography.maxFontSize || 96;
+    const dirX = handle === 'ne' || handle === 'se' ? 1 : -1;
+    const dirY = handle === 'sw' || handle === 'se' ? 1 : -1;
+    const onMove = (ev: PointerEvent) => {
+      const deltaPx = (ev.clientX - startX) * dirX * 0.25 + (ev.clientY - startY) * dirY * 0.35;
+      const nextSize = Math.min(260, Math.max(28, Math.round(startSize + deltaPx)));
+      setDragLabel(`Ukuran Font: ${nextSize}px`);
+      onUpdateTypography(
+        {
+          maxFontSize: nextSize,
+          manualFontSize: nextSize,
+          minFontSize: Math.min(typography.minFontSize, nextSize),
+        },
+        false
+      );
+    };
+    const onUp = () => {
+      setDragLabel(null);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const renderLayerOrder: UnifiedLayerId[] = isVip
+    ? ['vip_line1', 'vip_line2']
+    : ['primary', 'secondary'];
+
+  const safePad = Math.min(24, Math.max(1, typography.safeAreaPaddingPct ?? 6));
+
+  return (
+    <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#080A10] relative overflow-hidden">
+      {/* Subtle dotted drafting backdrop */}
+      <div
+        className="flex-1 min-h-0 w-full flex items-center justify-center p-4 sm:p-6 overflow-auto"
+        style={{
+          backgroundImage: 'radial-gradient(rgba(148,163,184,0.12) 1px, transparent 1px)',
+          backgroundSize: '20px 20px',
+        }}
+        onClick={() => {
+          if (!previewOnly) onSelectLayer('background', false);
+        }}
+      >
+        <div
+          className="transition-transform duration-150 ease-out origin-center"
+          style={{
+            width: '100%',
+            maxWidth: is4x3 ? '780px' : is16x10 ? '880px' : '980px',
+            transform: `scale(${zoomPct / 100})`,
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Canonical Single-Renderer Canvas Frame */}
+          <div
+            ref={stageRef}
+            className={`relative w-full overflow-hidden rounded-lg bg-black shadow-[0_24px_70px_rgba(0,0,0,0.85)] ring-1 ring-slate-700/70 select-none ${
+              is4x3 ? 'aspect-[4/3]' : is16x10 ? 'aspect-[16/10]' : 'aspect-video'
+            }`}
+          >
+            <div className="w-full h-full pointer-events-none">
+              <SlideCanvas
+                slide={activeSlide}
+                peerSlides={slides}
+                nextSlideText={nextSlide?.text ?? null}
+                fallbackBackgroundType={theme.backgroundType}
+                fallbackBackgroundUrl={theme.backgroundUrl}
+                fallbackMotionPreset={theme.motionPreset}
+                fallbackMotionConfig={theme.backgroundType === 'motion' ? motionConfig : undefined}
+                fallbackCustomMotionPalette={theme.customMotionPalette}
+                fallbackBackgroundColor={theme.backgroundColor}
+                typography={
+                  previewOnly
+                    ? typography
+                    : { ...typography, transition: typography.transition }
+                }
+                animationNonce={animNonce}
+                motionPaused={motionPaused}
+                designResolution={previewResolution}
+                scale={0.48}
+                animateBackdrop={!motionPaused}
+              />
+            </div>
+
+            {/* Grid & Safe Area Guides */}
+            {!previewOnly && showGrid && (
+              <div className="pointer-events-none absolute inset-0 z-10" aria-hidden="true">
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(to right, rgba(99,102,241,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(99,102,241,0.18) 1px, transparent 1px)',
+                    backgroundSize: '33.333% 33.333%',
+                  }}
+                />
+                <div
+                  className="absolute border border-dashed border-amber-400/55"
+                  style={{
+                    left: `${safePad}%`,
+                    right: `${safePad}%`,
+                    top: `${safePad}%`,
+                    bottom: `${safePad}%`,
+                  }}
+                />
+              </div>
+            )}
+
+            {/* Magnetic Center / Thirds Snap Guides */}
+            {!previewOnly && guides.x !== null && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 w-px bg-cyan-400/90 z-30 shadow-[0_0_8px_rgba(34,211,238,0.8)]"
+                style={{ left: `${50 + guides.x}%` }}
+              />
+            )}
+            {!previewOnly && guides.y !== null && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 h-px bg-cyan-400/90 z-30 shadow-[0_0_8px_rgba(34,211,238,0.8)]"
+                style={{ top: `${50 + guides.y}%` }}
+              />
+            )}
+
+            {/* Interactive Canva Bounding Boxes & Handles */}
+            {!previewOnly &&
+              renderLayerOrder.map((layer) => {
+                const rect = rects[layer];
+                if (!rect) return null;
+                const isSelected = selectedLayers.includes(layer);
+                const isLocked = Boolean(lockedLayers[layer]);
+                const layerLabel =
+                  layer === 'vip_line1'
+                    ? 'Baris 1'
+                    : layer === 'vip_line2'
+                    ? 'Baris 2'
+                    : layer === 'secondary'
+                    ? 'Baris Lanjutan'
+                    : 'Blok Lirik';
+
+                return (
+                  <div
+                    key={layer}
+                    data-unified-box={layer}
+                    onPointerDown={(e) => startDragMove(e, layer)}
+                    className={`absolute rounded transition-colors ${
+                      isLocked
+                        ? 'border border-dashed border-amber-400/50 cursor-not-allowed z-20'
+                        : isSelected
+                        ? 'border-2 border-indigo-400 bg-indigo-500/[0.04] cursor-move z-30 shadow-[0_0_0_1px_rgba(0,0,0,0.8)]'
+                        : 'border border-dashed border-white/20 hover:border-indigo-300/75 cursor-pointer z-20'
+                    }`}
+                    style={{
+                      left: `${rect.left}px`,
+                      top: `${rect.top}px`,
+                      width: `${rect.width}px`,
+                      height: `${rect.height}px`,
+                    }}
+                    title={`${layerLabel} — Klik untuk pilih · Seret untuk pindah posisi · Tarik sudut untuk ubah ukuran`}
+                  >
+                    {isSelected && (
+                      <span className="pointer-events-none absolute -top-5 left-0 rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-medium text-white whitespace-nowrap inline-flex items-center gap-1">
+                        {isLocked ? <Lock className="h-2.5 w-2.5" /> : <Move className="h-2.5 w-2.5" />}
+                        {layerLabel}
+                      </span>
+                    )}
+
+                    {isSelected &&
+                      !isLocked &&
+                      layer !== 'secondary' &&
+                      (['nw', 'ne', 'sw', 'se'] as const).map((corner) => {
+                        const pos =
+                          corner === 'nw'
+                            ? '-top-1.5 -left-1.5 cursor-nwse-resize'
+                            : corner === 'ne'
+                            ? '-top-1.5 -right-1.5 cursor-nesw-resize'
+                            : corner === 'sw'
+                            ? '-bottom-1.5 -left-1.5 cursor-nesw-resize'
+                            : '-bottom-1.5 -right-1.5 cursor-nwse-resize';
+                        return (
+                          <button
+                            key={corner}
+                            type="button"
+                            data-unified-handle={`${layer}-${corner}`}
+                            onPointerDown={(e) => startResizeHandle(e, layer, corner)}
+                            aria-label={`Ubah ukuran ${layerLabel}`}
+                            className={`absolute ${pos} h-3.5 w-3.5 rounded-full bg-white border-2 border-indigo-500 shadow hover:scale-125 transition-transform touch-none`}
+                          />
+                        );
+                      })}
+
+                    {isSelected &&
+                      !isLocked &&
+                      !isVip &&
+                      layer === 'primary' &&
+                      (['e', 'w'] as const).map((side) => (
+                        <button
+                          key={side}
+                          type="button"
+                          data-unified-handle={`primary-${side}`}
+                          onPointerDown={(e) => startResizeHandle(e, layer, side)}
+                          aria-label="Ubah lebar area teks"
+                          className={`absolute top-1/2 -translate-y-1/2 ${
+                            side === 'e' ? '-right-1.5' : '-left-1.5'
+                          } h-6 w-2.5 rounded-sm bg-white border border-indigo-500 cursor-ew-resize touch-none shadow`}
+                        />
+                      ))}
+                  </div>
+                );
+              })}
+
+            {/* Live drag readout */}
+            {dragLabel && (
+              <div className="pointer-events-none absolute top-3 right-3 z-40 rounded-md bg-slate-950/90 border border-indigo-400/50 px-2.5 py-1 text-[11px] font-mono tabular-nums text-indigo-100 shadow-lg">
+                {dragLabel}
+              </div>
+            )}
+          </div>
+
+          {overflowsMinFont && !previewOnly && (
+            <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-amber-400/35 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+              <span>
+                Teks mendekati atau melebihi batas margin saat ukuran terkunci. Perkecil font, lebarkan area teks, atau ubah mode ke Smart Auto.
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom Canvas Transport & Resolution Bar */}
+      <footer className="h-11 shrink-0 border-t border-slate-800 bg-[#0D1018] px-3 sm:px-4 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={safeSlideIdx <= 0}
+            onClick={() => onSlideIndexChange(Math.max(0, safeSlideIdx - 1))}
+            aria-label="Slide sebelumnya"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white disabled:opacity-35"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+          <span className="font-mono tabular-nums text-slate-300 px-1.5">
+            {safeSlideIdx + 1} / {Math.max(1, slides.length)}
+          </span>
+          <button
+            type="button"
+            disabled={safeSlideIdx >= slides.length - 1}
+            onClick={() => onSlideIndexChange(Math.min(slides.length - 1, safeSlideIdx + 1))}
+            aria-label="Slide berikutnya"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white disabled:opacity-35"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+
+          <span className="h-4 w-px bg-slate-800 mx-1" aria-hidden="true" />
+
+          <button
+            type="button"
+            onClick={onToggleMotionPaused}
+            className="h-7 px-2 inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white whitespace-nowrap"
+          >
+            {motionPaused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
+            <span>{motionPaused ? 'Play' : 'Pause'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onReplayAnimation}
+            className="h-7 px-2 inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white whitespace-nowrap"
+          >
+            <RotateCw className="h-3 w-3" />
+            <span>Ulang Animasi</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-3 text-slate-400">
+          <span className="hidden sm:inline tabular-nums">
+            Font aktif: <strong className="font-mono text-slate-200">{computedFontSize}px</strong>
+          </span>
+          <span className="hidden md:inline-flex items-center gap-1">
+            {typography.lockFontSize ? (
+              <Lock className="h-3 w-3 text-amber-300" />
+            ) : (
+              <Unlock className="h-3 w-3 text-emerald-400" />
+            )}
+            <span className="text-slate-300">{typography.lockFontSize ? 'Terkunci' : 'Otomatis'}</span>
+          </span>
+          <span className="hidden lg:inline font-mono tabular-nums text-slate-500">
+            {designDims.width}×{designDims.height}
+          </span>
+          <select
+            value={previewResolution}
+            onChange={(e) => onResolutionChange(e.target.value)}
+            aria-label="Resolusi Output Proyektor"
+            className="h-7 rounded-md border border-slate-700 bg-slate-900 px-2 text-[11px] text-slate-200 focus:border-indigo-500 focus:outline-none"
+          >
+            {PREVIEW_RESOLUTIONS.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </footer>
+    </main>
+  );
+}

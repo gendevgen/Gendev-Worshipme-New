@@ -343,8 +343,42 @@ export interface TypographyConfig {
   vipSecondaryColor?: string;
   vipBandColor?: string;
   vipOffsetY?: number;
+  /** Optional Unified Visual Editor layout separation (Theme identity vs Layout zones vs Lyrics mode) */
+  layoutPresetId?: string;
+  customLayoutZones?: Partial<Record<LyricsDisplayMode, LyricLayoutZoneConfig>>;
+  /** Optional CSS object-position / object-size for theme background images/videos */
+  backgroundPosition?: string;
+  backgroundSize?: 'cover' | 'contain' | 'auto';
   performanceMode?: 'auto' | 'high' | 'low';
   designResolutionOverride?: string;
+}
+
+/**
+ * Relative canvas layout configuration stored in percentages (never viewport pixels).
+ * Keeps a single Theme compatible with multiple Lyrics Display Modes and custom layouts.
+ */
+export interface LyricLayoutZoneConfig {
+  id?: string;
+  name?: string;
+  /** Horizontal offset relative to canvas center/origin in % (-40 to 40) */
+  xPct?: number;
+  /** Vertical offset relative to canvas center/origin in % (-40 to 40) */
+  yPct?: number;
+  /** Text block width as percentage of safe canvas area (30 to 100) */
+  widthPct?: number;
+  /** Optional preferred height percentage (15 to 100) */
+  heightPct?: number;
+  /** Alignment override for this layout zone */
+  textAlign?: 'left' | 'center' | 'right';
+  verticalAlign?: 'top' | 'middle' | 'bottom';
+  /** Relative vertical gap between stanza/lines in % (0 to 15) */
+  gapPct?: number;
+  /** Relative vertical offset for secondary/progressive preview block in % (-20 to 20) */
+  secondaryOffsetYPct?: number;
+  /** Visibility & lock controls for layers panel */
+  visible?: boolean;
+  locked?: boolean;
+  zIndex?: number;
 }
 
 export interface BibleTypographyConfig {
@@ -411,6 +445,8 @@ export interface WorshipTheme {
   customMotionPalette?: MotionPalette;
   backgroundUrl?: string;
   backgroundColor?: string;
+  backgroundPosition?: string;
+  backgroundSize?: 'cover' | 'contain' | 'auto';
   typography: TypographyConfig;
   createdByEmail?: string;
   createdAt?: string;

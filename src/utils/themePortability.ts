@@ -271,8 +271,43 @@ function sanitizeTypographyForImport(raw: unknown): TypographyConfig {
       ? 'uppercase'
       : 'none';
 
+  const extraTypProps: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(src)) {
+    if (
+      key === 'vipLine1Scale' ||
+      key === 'vipLine2Scale' ||
+      key === 'vipOffsetY'
+    ) {
+      const n = Number(val);
+      if (Number.isFinite(n)) extraTypProps[key] = n;
+    } else if (
+      (key === 'vipSecondaryColor' || key === 'vipBandColor') &&
+      typeof val === 'string' &&
+      /^#[0-9a-fA-F]{6}$/.test(val.trim())
+    ) {
+      extraTypProps[key] = val.trim();
+    } else if (key === 'layoutPresetId' && typeof val === 'string' && val.trim()) {
+      extraTypProps[key] = val.trim().slice(0, 80);
+    } else if (
+      key === 'customLayoutZones' &&
+      val &&
+      typeof val === 'object' &&
+      !Array.isArray(val)
+    ) {
+      extraTypProps[key] = val;
+    } else if (key === 'backgroundPosition' && typeof val === 'string' && val.trim()) {
+      extraTypProps[key] = val.trim().slice(0, 64);
+    } else if (
+      key === 'backgroundSize' &&
+      (val === 'cover' || val === 'contain' || val === 'auto')
+    ) {
+      extraTypProps[key] = val;
+    }
+  }
+
   return {
     ...DEFAULT_TYPOGRAPHY,
+    ...(extraTypProps as Partial<TypographyConfig>),
     fontFamily,
     fontWeight: [400, 500, 600, 700, 800, 900].includes(Number(src.fontWeight)) ? Number(src.fontWeight) : 700,
     maxFontSize,
@@ -342,6 +377,7 @@ function sanitizeThemeForExport(theme: WorshipTheme): WorshipTheme {
   const safeBgUrl =
     theme.backgroundUrl && !theme.backgroundUrl.startsWith('blob:') ? theme.backgroundUrl : undefined;
   return {
+    ...theme,
     id: theme.id,
     name: theme.name,
     description: theme.description || '',
@@ -351,6 +387,8 @@ function sanitizeThemeForExport(theme: WorshipTheme): WorshipTheme {
     customMotionPalette: theme.customMotionPalette,
     backgroundUrl: safeBgUrl,
     backgroundColor: theme.backgroundColor,
+    backgroundPosition: theme.backgroundPosition,
+    backgroundSize: theme.backgroundSize,
     typography: theme.typography,
     createdByEmail: theme.createdByEmail,
     createdAt: theme.createdAt || new Date().toISOString(),
@@ -447,6 +485,15 @@ export function parseImportedThemesJson(rawJson: string): WorshipTheme[] {
           : 'prism_immersive'
         : 'none';
 
+    const bgPosition =
+      typeof raw.backgroundPosition === 'string' && raw.backgroundPosition.trim()
+        ? raw.backgroundPosition.trim().slice(0, 64)
+        : undefined;
+    const bgSize =
+      raw.backgroundSize === 'cover' || raw.backgroundSize === 'contain' || raw.backgroundSize === 'auto'
+        ? raw.backgroundSize
+        : undefined;
+
     imported.push({
       id: `theme-import-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
       name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : `Tema Impor ${i + 1}`,
@@ -461,6 +508,8 @@ export function parseImportedThemesJson(rawJson: string): WorshipTheme[] {
       customMotionPalette: backgroundType === 'motion' ? customMotionPalette : undefined,
       backgroundUrl: backgroundType === 'image' || backgroundType === 'video' ? rawUrl : undefined,
       backgroundColor: sanitizeHexColor(raw.backgroundColor, '#090D1F'),
+      ...(bgPosition ? { backgroundPosition: bgPosition } : {}),
+      ...(bgSize ? { backgroundSize: bgSize } : {}),
       typography: sanitizeTypographyForImport(raw.typography),
       createdByEmail: typeof raw.createdByEmail === 'string' ? raw.createdByEmail.slice(0, 140) : undefined,
       createdAt: now,

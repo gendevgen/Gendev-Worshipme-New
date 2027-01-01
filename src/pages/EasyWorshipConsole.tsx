@@ -110,8 +110,7 @@ import {
   MediaItemEditorModal,
   type MediaEditorTarget,
 } from '@/src/components/MediaItemEditorModal';
-import { ThemeEditorModal } from '@/src/components/ThemeEditorModal';
-import { VipThemeCanvaEditorModal } from '@/src/components/VipThemeCanvaEditorModal';
+import { UnifiedVisualEditorModal } from '@/src/components/UnifiedVisualEditorModal';
 import { getVipPreviewSlide, isVipFourTheme } from '@/src/utils/vipFourThemes';
 import { AiThemeStudioModal } from '@/src/components/AiThemeStudioModal';
 import { LogoConfigModal } from '@/src/components/LogoConfigModal';
@@ -1021,10 +1020,11 @@ export function EasyWorshipConsole() {
   const [mediaSubTab, setMediaSubTab] = useState<'themes' | 'files'>('themes');
   const [themeFilter, setThemeFilter] = useState<'all' | 'vip' | 'motion' | 'image' | 'video' | 'custom'>('all');
   const [themeSearchQuery, setThemeSearchQuery] = useState('');
-  const [themeEditorOpen, setThemeEditorOpen] = useState(false);
-  const [vipEditorOpen, setVipEditorOpen] = useState(false);
+  const [unifiedEditorOpen, setUnifiedEditorOpen] = useState(false);
+  const [unifiedEditorMode, setUnifiedEditorMode] = useState<'theme' | 'song'>('theme');
   const [aiThemeStudioOpen, setAiThemeStudioOpen] = useState(false);
   const [editingTheme, setEditingTheme] = useState<WorshipTheme | null>(null);
+  const [editingSong, setEditingSong] = useState<Song | null>(null);
   const themeImportInputRef = useRef<HTMLInputElement | null>(null);
   const [dailyBanner] = useState(() => getOrRotateDailyBannerVerse());
   const [logoModalOpen, setLogoModalOpen] = useState(false);
@@ -2545,11 +2545,9 @@ export function EasyWorshipConsole() {
 
   const handleThemeCardEdit = useCallback((t: WorshipTheme) => {
     setEditingTheme(t);
-    if (isVipFourTheme(t)) {
-      setVipEditorOpen(true);
-    } else {
-      setThemeEditorOpen(true);
-    }
+    setEditingSong(null);
+    setUnifiedEditorMode('theme');
+    setUnifiedEditorOpen(true);
   }, []);
 
   const handleThemeCardDuplicate = useCallback((t: WorshipTheme) => {
@@ -3759,16 +3757,16 @@ export function EasyWorshipConsole() {
 
   const startInlineSongEdit = (song: Song) => {
     setSelectedSong(song);
-    setInlineSongDraft({
-      id: song.id,
-      title: song.title,
-      artist: song.artist || '',
-      category: song.category || 'Pujian & Penyembahan',
-      theme: song.theme || '',
-      rawLyrics: song.rawLyrics || '',
-      cues: song.cues ?? null,
-    });
-    setEditingSongInline(true);
+    const mappedThemeId = settings.songThemeMap?.[song.id];
+    const songTheme =
+      (mappedThemeId ? themes.find((t) => t.id === mappedThemeId) : undefined) ||
+      defaultTheme ||
+      themes[0] ||
+      null;
+    setEditingSong(song);
+    setEditingTheme(songTheme);
+    setUnifiedEditorMode('song');
+    setUnifiedEditorOpen(true);
   };
 
   const handleSaveInlineSong = async () => {
@@ -4400,7 +4398,7 @@ export function EasyWorshipConsole() {
   };
 
   const pauseMonitorAnimations =
-    themeEditorOpen ||
+    unifiedEditorOpen ||
     aiThemeStudioOpen ||
     logoModalOpen ||
     lyricsToolsOpen ||
@@ -9464,7 +9462,9 @@ export function EasyWorshipConsole() {
                     className="h-8 px-3.5 text-xs whitespace-nowrap"
                     onClick={() => {
                       setEditingTheme(null);
-                      setThemeEditorOpen(true);
+                      setEditingSong(null);
+                      setUnifiedEditorMode('theme');
+                      setUnifiedEditorOpen(true);
                     }}
                   >
                     <Plus className="h-3.5 w-3.5" /> Buat Tema Sendiri
@@ -10748,42 +10748,109 @@ export function EasyWorshipConsole() {
         </DialogContent>
       </Dialog>
 
-      {/* Theme & Motion Lyric Builder Modal */}
-      <ThemeEditorModal
-        key={`std-${editingTheme?.id || (themeEditorOpen ? 'new-theme' : 'closed-theme')}`}
-        open={themeEditorOpen}
+      {/* Unified Canva-Style Song & Theme Visual Editor */}
+      <UnifiedVisualEditorModal
+        key={`unified-${unifiedEditorOpen ? `${unifiedEditorMode}-${editingSong?.id || 'nosong'}-${editingTheme?.id || 'newtheme'}` : 'closed'}`}
+        open={unifiedEditorOpen}
+        initialMode={unifiedEditorMode}
         initialTheme={editingTheme}
+        initialSong={editingSong}
+        allThemes={themes}
         mediaItems={mediaItems}
-        onClose={() => setThemeEditorOpen(false)}
+        onClose={() => setUnifiedEditorOpen(false)}
         onOpenAiThemeStudio={() => setAiThemeStudioOpen(true)}
-        onSave={async (theme, applyDefault) => {
-          await saveTheme(theme, applyDefault);
-        }}
-        onDelete={async (themeId) => {
-          await deleteTheme(themeId);
-          setThemeEditorOpen(false);
-        }}
-        onResetBuiltIn={async (themeId) => {
-          await resetBuiltInTheme(themeId);
-        }}
-      />
-
-      {/* Dedicated Canva-Style Editor for the 4 Signature VIP Themes */}
-      <VipThemeCanvaEditorModal
-        key={`vip-${editingTheme?.id || (vipEditorOpen ? 'open' : 'closed')}`}
-        open={vipEditorOpen}
-        theme={editingTheme}
-        mediaItems={mediaItems}
-        onClose={() => setVipEditorOpen(false)}
-        onSave={async (theme, applyDefault) => {
+        onNotify={notify}
+        onSaveTheme={async (theme, applyDefault) => {
           await saveTheme(theme, applyDefault);
           notify(
             applyDefault
-              ? `Tema VIP "${theme.name}" disimpan & dijadikan default semua lagu.`
-              : `Tema VIP "${theme.name}" berhasil diperbarui.`
+              ? `Tema "${theme.name}" disimpan & dijadikan default semua lagu.`
+              : isVipFourTheme(theme)
+              ? `Tema VIP "${theme.name}" berhasil diperbarui.`
+              : `Tema "${theme.name}" berhasil disimpan.`
           );
         }}
-        onResetBuiltIn={async (themeId) => {
+        onSaveSong={async (savedSong, savedSlides, appliedTheme) => {
+          const mergedCues = mergeSongCuesOnSave(
+            savedSong.rawLyrics || '',
+            savedSlides,
+            savedSong.cues ?? null
+          );
+          await api.updateSong(savedSong.id, {
+            title: savedSong.title.trim(),
+            artist: (savedSong.artist || '').trim(),
+            category: savedSong.category || 'Pujian & Penyembahan',
+            theme: (savedSong.theme || '').trim(),
+            rawLyrics: savedSong.rawLyrics || '',
+            slides: savedSlides,
+            cues: mergedCues,
+          });
+          let persistedTheme: WorshipTheme | undefined = appliedTheme;
+          if (appliedTheme) {
+            await saveTheme(appliedTheme, false);
+            persistedTheme = appliedTheme;
+            await updateSettings({
+              ...settings,
+              songThemeMap: {
+                ...(settings.songThemeMap || {}),
+                [savedSong.id]: appliedTheme.id,
+              },
+            });
+          }
+          await loadSongs();
+          const finalSong: Song = {
+            ...savedSong,
+            title: savedSong.title.trim(),
+            artist: (savedSong.artist || '').trim(),
+            category: savedSong.category || 'Pujian & Penyembahan',
+            theme: (savedSong.theme || '').trim(),
+            slides: savedSlides,
+            cues: mergedCues,
+          };
+          setSelectedSong(finalSong);
+          if (previewState.item?.sourceId === finalSong.id) {
+            const nextPreviewItem = songToPlaylistItem(finalSong);
+            sendPlaylistItemToPreview(
+              persistedTheme
+                ? applyThemeToPlaylistItem(nextPreviewItem, persistedTheme, {
+                    inheritGlobalTypography: false,
+                  })
+                : nextPreviewItem,
+              Math.min(previewState.slideIndex, Math.max(0, savedSlides.length - 1))
+            );
+            if (persistedTheme) {
+              setPreviewState((prev) => ({
+                ...prev,
+                typography: { ...prev.typography, ...persistedTheme!.typography },
+              }));
+            }
+          }
+          if (playlist.some((it) => it.sourceId === finalSong.id)) {
+            const nextList = playlist.map((it) => {
+              if (it.sourceId !== finalSong.id) return it;
+              const baseItem = {
+                ...it,
+                title: finalSong.title,
+                subtitle: finalSong.artist,
+                rawLyrics: finalSong.rawLyrics,
+                slides: savedSlides,
+                cues: finalSong.cues ?? null,
+              };
+              return persistedTheme
+                ? applyThemeToPlaylistItem(baseItem, persistedTheme, {
+                    inheritGlobalTypography: false,
+                  })
+                : baseItem;
+            });
+            void setPlaylistAndSync(nextList);
+          }
+          notify(`Lagu "${finalSong.title}" & tampilan visual berhasil disimpan.`);
+        }}
+        onDeleteTheme={async (themeId) => {
+          await deleteTheme(themeId);
+          setUnifiedEditorOpen(false);
+        }}
+        onResetBuiltInTheme={async (themeId) => {
           await resetBuiltInTheme(themeId);
         }}
       />
@@ -10804,7 +10871,9 @@ export function EasyWorshipConsole() {
         onApplyLive={(theme) => applyTheme(theme, 'live')}
         onEditManual={(theme) => {
           setEditingTheme(theme);
-          setThemeEditorOpen(true);
+          setEditingSong(null);
+          setUnifiedEditorMode('theme');
+          setUnifiedEditorOpen(true);
         }}
         onOpenChatbotAi={() => setActivePage('ai-studio')}
       />
