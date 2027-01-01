@@ -291,7 +291,7 @@ function makeVipTheme(params: {
       backgroundOverlayOpacity: params.overlayOpacity ?? 0.24,
       safeAreaPaddingPct: 4,
       maxWidthPct: 96,
-      displayMode: 'double_line',
+      displayMode: 'single_line',
       progressiveStyle: 'fade',
       textEffect: params.effect,
       transition: 'fade',

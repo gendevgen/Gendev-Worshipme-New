@@ -14,6 +14,7 @@ import {
 import { DEFAULT_TYPOGRAPHY } from '../src/utils/dynamicLyrics';
 import { TYPOGRAPHY_STYLE_LIBRARY } from '../src/utils/typographyLibrary';
 import { generateOfflineMotionThemes } from '../src/utils/offlineMotionGenerator';
+import { readThemeForUnifiedEditor } from '../src/utils/unifiedEditorAdapter';
 import type { TextEntranceAnimation, WorshipTheme } from '../src/types';
 
 describe('Theme Portability & New Lyric Animations', () => {
@@ -202,5 +203,30 @@ describe('Theme Portability & New Lyric Animations', () => {
       expect(Boolean(theme.typography.textGlow)).toBe(false);
       expect(theme.typography.textGlowIntensity).toBe(0);
     }
+  });
+
+  it('defaults all built-in, VIP, generated, new, and fallback themes to single_line (1 Baris Besar)', () => {
+    expect(DEFAULT_TYPOGRAPHY.displayMode).toBe('single_line');
+    for (const theme of BUILT_IN_WORSHIP_THEMES) {
+      expect(theme.typography.displayMode).toBe('single_line');
+    }
+    const generated = generateOfflineMotionThemes({ count: 6, seed: 99 });
+    for (const theme of generated) {
+      expect(theme.typography.displayMode).toBe('single_line');
+    }
+    const newEditorTheme = readThemeForUnifiedEditor(null);
+    expect(newEditorTheme.typography.displayMode).toBe('single_line');
+
+    const legacyMissingDisplayMode = JSON.stringify({
+      id: 'theme-legacy-no-mode',
+      name: 'Legacy Without DisplayMode',
+      backgroundType: 'color',
+      backgroundColor: '#090D1F',
+      typography: {
+        fontFamily: 'Montserrat',
+      },
+    });
+    const [imported] = parseImportedThemesJson(legacyMissingDisplayMode);
+    expect(imported.typography.displayMode).toBe('single_line');
   });
 });

@@ -203,7 +203,7 @@ export function ThemeEditorModal({
     lineHeight: 1.15,
     autoFitMode: 'fit_stanza' as AutoFitMode,
     textScalingMode: 'consistent' as TypographyConfig['textScalingMode'],
-    displayMode: 'double_line' as LyricsDisplayMode,
+    displayMode: 'single_line' as LyricsDisplayMode,
     progressiveStyle: 'top_to_bottom' as ProgressiveLineStyle,
     textAnimation: 'mask_reveal' as TextEntranceAnimation,
     textExitAnimation: 'fade_out' as TextExitAnimation,
@@ -679,7 +679,7 @@ export function ThemeEditorModal({
       ...DEFAULT_TYPOGRAPHY,
       maxFontSize: 96,
       manualFontSize: 96,
-      displayMode: 'double_line',
+      displayMode: 'single_line',
       textAnimation: 'mask_reveal',
     });
     setStatusMsg('Tema direset ke setelan standar 2.0.');

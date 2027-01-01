@@ -357,7 +357,7 @@ export function readThemeForUnifiedEditor(source?: WorshipTheme | null): Worship
         lineHeight: 1.15,
         autoFitMode: 'fit_stanza',
         textScalingMode: 'consistent',
-        displayMode: 'double_line',
+        displayMode: 'single_line',
         progressiveStyle: 'top_to_bottom',
         textAnimation: 'mask_reveal',
         textExitAnimation: 'fade_out',

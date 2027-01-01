@@ -365,6 +365,48 @@ const DEFAULT_SETTINGS_CLIENT: AppSettings = {
   },
 };
 
+const SINGLE_LINE_THEMES_MIGRATED_KEY = 'worshipme_migrated_themes_single_line_v1';
+
+function applyOneTimeSingleLineThemeMigration(settingsObj: AppSettings): {
+  migrated: AppSettings;
+  didMigrate: boolean;
+} {
+  try {
+    if (typeof window === 'undefined') {
+      return { migrated: settingsObj, didMigrate: false };
+    }
+    if (window.localStorage.getItem(SINGLE_LINE_THEMES_MIGRATED_KEY) === '1') {
+      return { migrated: settingsObj, didMigrate: false };
+    }
+    const nextCustomThemes = Array.isArray(settingsObj.customThemes)
+      ? settingsObj.customThemes.map((t) =>
+          t?.typography
+            ? {
+                ...t,
+                typography: {
+                  ...t.typography,
+                  displayMode: 'single_line' as const,
+                },
+              }
+            : t
+        )
+      : [];
+    const nextSettings: AppSettings = {
+      ...settingsObj,
+      typography: {
+        ...settingsObj.typography,
+        displayMode: 'single_line',
+      },
+      customThemes: nextCustomThemes,
+    };
+    window.localStorage.setItem(SINGLE_LINE_THEMES_MIGRATED_KEY, '1');
+    persistFullSettingsLocally(nextSettings);
+    return { migrated: nextSettings, didMigrate: true };
+  } catch {
+    return { migrated: settingsObj, didMigrate: false };
+  }
+}
+
 function loadInitialSettingsClient(): AppSettings {
   try {
     if (typeof window !== 'undefined') {
@@ -372,8 +414,10 @@ function loadInitialSettingsClient(): AppSettings {
         window.localStorage.getItem(SAVED_FULL_SETTINGS_KEY) ||
         window.localStorage.getItem('gendev_settings_sync');
       if (raw) {
-        return deepMergeSettings(DEFAULT_SETTINGS_CLIENT, JSON.parse(raw) as Partial<AppSettings>);
+        const parsed = deepMergeSettings(DEFAULT_SETTINGS_CLIENT, JSON.parse(raw) as Partial<AppSettings>);
+        return applyOneTimeSingleLineThemeMigration(parsed).migrated;
       }
+      return applyOneTimeSingleLineThemeMigration(DEFAULT_SETTINGS_CLIENT).migrated;
     }
   } catch {
     // Ignore malformed localStorage
@@ -1057,13 +1101,14 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
           typeof window !== 'undefined' && Boolean(window.localStorage.getItem(SAVED_FULL_SETTINGS_KEY));
         const localSaved = loadInitialSettingsClient();
         // If local full settings already exist, preserve user's local persisted themes/logo/bibleTypography/typography while filling missing keys from backend
-        const mergedSettings: AppSettings = hasFullLocal
+        const rawMergedSettings: AppSettings = hasFullLocal
           ? deepMergeSettings(deepMergeSettings(DEFAULT_SETTINGS_CLIENT, s), localSaved)
           : deepMergeSettings(DEFAULT_SETTINGS_CLIENT, s);
 
         if (hasLocalTypography && !hasFullLocal) {
-          mergedSettings.typography = loadPersistedTypography();
+          rawMergedSettings.typography = loadPersistedTypography();
         }
+        const mergedSettings = rawMergedSettings;
         if (isTauriDesktop()) {
           void api
             .getStorageStatus()

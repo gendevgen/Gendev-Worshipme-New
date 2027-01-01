@@ -364,11 +364,58 @@ function seedInitialData(db: DatabaseSync) {
   const now = new Date().toISOString();
 
   // 1. Settings
-  const existingSettings = db.prepare('SELECT key FROM app_settings WHERE key = ?').get('app_config');
+  const existingSettings = db.prepare('SELECT value_json FROM app_settings WHERE key = ?').get('app_config') as
+    | { value_json: string }
+    | undefined;
   if (!existingSettings) {
     db.prepare('INSERT INTO app_settings (key, value_json, updated_at) VALUES (?, ?, ?)').run(
       'app_config',
       JSON.stringify(DEFAULT_SETTINGS),
+      now
+    );
+  }
+
+  // 1b. One-time migration: ensure all saved customThemes and default typography default to 1 Baris Besar ('single_line')
+  const singleLineMigrated = db
+    .prepare('SELECT value_json FROM app_settings WHERE key = ?')
+    .get('migrate_themes_single_line_v1') as { value_json: string } | undefined;
+  if (!singleLineMigrated) {
+    if (existingSettings?.value_json) {
+      try {
+        const parsed = JSON.parse(existingSettings.value_json) as Record<string, unknown>;
+        if (parsed && typeof parsed === 'object') {
+          if (parsed.typography && typeof parsed.typography === 'object') {
+            (parsed.typography as Record<string, unknown>).displayMode = 'single_line';
+          }
+          if (Array.isArray(parsed.customThemes)) {
+            parsed.customThemes = parsed.customThemes.map((t) => {
+              if (!t || typeof t !== 'object') return t;
+              const themeObj = t as Record<string, unknown>;
+              if (themeObj.typography && typeof themeObj.typography === 'object') {
+                return {
+                  ...themeObj,
+                  typography: {
+                    ...(themeObj.typography as Record<string, unknown>),
+                    displayMode: 'single_line',
+                  },
+                };
+              }
+              return themeObj;
+            });
+          }
+          db.prepare('UPDATE app_settings SET value_json = ?, updated_at = ? WHERE key = ?').run(
+            JSON.stringify(parsed),
+            now,
+            'app_config'
+          );
+        }
+      } catch {
+        // Ignore malformed legacy JSON
+      }
+    }
+    db.prepare('INSERT OR REPLACE INTO app_settings (key, value_json, updated_at) VALUES (?, ?, ?)').run(
+      'migrate_themes_single_line_v1',
+      JSON.stringify(true),
       now
     );
   }

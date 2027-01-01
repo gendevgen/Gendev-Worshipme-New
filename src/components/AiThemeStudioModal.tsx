@@ -109,7 +109,7 @@ const QUICK_STYLE_CHIPS: Array<{
   { id: 'broadcast_blueprint', label: 'Cetak Biru Pujian' },
 ];
 
-const INITIAL_DISPLAY_MODE: LyricsDisplayMode = 'double_line';
+const INITIAL_DISPLAY_MODE: LyricsDisplayMode = 'single_line';
 
 export function AiThemeStudioModal({
   open,

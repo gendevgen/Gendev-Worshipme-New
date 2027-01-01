@@ -3019,7 +3019,7 @@ Analisalah gambar referensi (warna dominan gelap & terang, cahaya aksen, nuansa 
         : 'motion_lyric';
       const displayMode = ALLOWED_DISPLAY_MODES.includes(String(parsed.displayMode || ''))
         ? String(parsed.displayMode)
-        : 'double_line';
+        : 'single_line';
 
       const speedRaw = Number(parsed.textAnimationSpeedMs);
       const textAnimationSpeedMs = Number.isFinite(speedRaw)

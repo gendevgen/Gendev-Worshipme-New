@@ -202,7 +202,7 @@ function sanitizeTypographyForImport(raw: unknown): TypographyConfig {
       : DEFAULT_TYPOGRAPHY.fontFamily;
   const displayMode = VALID_DISPLAY_MODES.has(src.displayMode as LyricsDisplayMode)
     ? (src.displayMode as LyricsDisplayMode)
-    : 'double_line';
+    : 'single_line';
   const textEffect = VALID_TEXT_EFFECTS.has(src.textEffect as TextEffectStyle)
     ? (src.textEffect as TextEffectStyle)
     : 'none';

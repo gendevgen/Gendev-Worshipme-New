@@ -219,7 +219,7 @@ export function WorshipPlannerPage() {
       serviceTitle: selected.title,
       songs,
       songToPlaylistItem: (song) => buildSongPlaylistItem(song, { idPrefix: `srv-${selected.id}-` }),
-      displayMode: settings.typography.displayMode || 'double_line',
+      displayMode: settings.typography.displayMode || 'single_line',
       longTextPolicy: settings.typography.longTextPolicy,
     });
     const allMedia = await api.getMedia('', '', 'newest').catch(() => []);

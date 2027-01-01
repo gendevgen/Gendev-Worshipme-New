@@ -576,7 +576,7 @@ export function generateOfflineMotionThemes(
   const usedPresets = new Set<MotionBackdropPreset>();
 
   const now = new Date().toISOString();
-  const displayModeCycle: LyricsDisplayMode[] = ['double_line', 'double_line', 'single_line', 'double_line'];
+  const displayModeCycle: LyricsDisplayMode[] = ['single_line', 'single_line', 'single_line', 'single_line'];
   const results: WorshipTheme[] = [];
 
   for (let i = 0; i < count; i++) {
