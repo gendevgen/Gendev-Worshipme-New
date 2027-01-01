@@ -145,12 +145,25 @@ export function VipThemeCanvaEditorModal({
       ro = new ResizeObserver(() => measureLayers());
       ro.observe(root);
     }
+    let mo: MutationObserver | null = null;
+    if (root && typeof MutationObserver !== 'undefined') {
+      let pendingRaf = 0;
+      mo = new MutationObserver(() => {
+        if (pendingRaf) return;
+        pendingRaf = requestAnimationFrame(() => {
+          pendingRaf = 0;
+          measureLayers();
+        });
+      });
+      mo.observe(root, { subtree: true, attributes: true, attributeFilter: ['style'] });
+    }
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
       if (ro) ro.disconnect();
+      if (mo) mo.disconnect();
     };
   }, [
     open,

@@ -2679,7 +2679,12 @@ export const SlideCanvas = React.memo(function SlideCanvas({
             textAlign: isScriptureSlide ? resolvedBibleTyp.textAlign : textAlign,
           }}
         >
-          <div ref={fitInnerRef} className="w-full max-w-full min-w-0 flex flex-col">
+          <div
+            ref={fitInnerRef}
+            className={`w-full max-w-full min-w-0 flex flex-col ${
+              isVipFourEffect(typography.textEffect) ? 'h-full max-h-full' : ''
+            }`}
+          >
           {isRosterSlide && parsedRoster ? (
             /* STRUCTURED JADWAL PELAYANAN / ROSTER PROJECTOR LAYOUT — LARGE, CRISP, ALIGNED COLONS, BOUNDED INSIDE BOX */
             (() => {
