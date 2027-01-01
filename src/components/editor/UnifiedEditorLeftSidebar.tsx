@@ -59,6 +59,13 @@ import {
   runGeneralLyricsCleanup,
 } from '@/src/utils/lyricsTools';
 import { api } from '@/src/services/api';
+import { ThemeThumbnailPreview } from '@/src/components/ThemeThumbnailPreview';
+import {
+  THEME_CATEGORY_FILTERS,
+  matchesThemeCategoryFilter,
+  preloadThemeAssets,
+  type ThemeCategoryFilterId,
+} from '@/src/utils/themeAssetPreloader';
 import type { UnifiedLayerId } from './UnifiedEditorCanvasStage';
 
 export type LeftSidebarTabId = 'content' | 'slides' | 'layout' | 'elements' | 'layers' | 'assets';
@@ -111,7 +118,7 @@ interface UnifiedEditorLeftSidebarProps {
   onUpdateTypography: (patch: Partial<TypographyConfig>, recordHistory?: boolean) => void;
   onSelectMotion2Preset: (presetId: MotionBackdropPreset) => void;
   onApplyLayoutPreset: (presetId: string) => void;
-  onSwitchThemeVisual: (t: WorshipTheme) => void;
+  onSwitchThemeVisual: (t: WorshipTheme, preserveLayout?: boolean) => void;
   onUploadBgFile: (file: File, target: 'background' | 'motion_base' | 'pure_motion') => Promise<void>;
   uploading: boolean;
   onExportJson: () => void;
@@ -159,6 +166,8 @@ export function UnifiedEditorLeftSidebar({
   onNotify,
 }: UnifiedEditorLeftSidebarProps) {
   const [assetFilter, setAssetFilter] = useState<'themes' | 'motion2' | 'classic' | 'media' | 'color'>('themes');
+  const [themeCategory, setThemeCategory] = useState<ThemeCategoryFilterId>('all');
+  const [preserveLayoutOnSwitch, setPreserveLayoutOnSwitch] = useState(false);
   const [themeSearch, setThemeSearch] = useState('');
   const [lyricsBusy, setLyricsBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -174,13 +183,15 @@ export function UnifiedEditorLeftSidebar({
     const map = new Map<string, WorshipTheme>();
     for (const t of BUILT_IN_WORSHIP_THEMES) map.set(t.id, t);
     for (const t of allThemes) map.set(t.id, t);
-    const list = Array.from(map.values());
+    const list = Array.from(map.values()).filter((t) =>
+      matchesThemeCategoryFilter(t, themeCategory)
+    );
     const q = themeSearch.trim().toLowerCase();
     if (!q) return list;
     return list.filter(
       (t) => t.name.toLowerCase().includes(q) || t.description?.toLowerCase().includes(q)
     );
-  }, [allThemes, themeSearch]);
+  }, [allThemes, themeCategory, themeSearch]);
 
   const visualMedia = useMemo(
     () => mediaItems.filter((m) => m.mediaType === 'image' || m.mediaType === 'video'),
@@ -862,6 +873,51 @@ export function UnifiedEditorLeftSidebar({
 
             {assetFilter === 'themes' && (
               <div className="space-y-2.5">
+                {/* Switch Mode: Gaya + Layout vs Gaya Saja (Pertahankan Layout) */}
+                <div className="grid grid-cols-2 gap-1 rounded-md border border-slate-800 bg-slate-900/90 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setPreserveLayoutOnSwitch(false)}
+                    className={`h-6 rounded text-[10px] font-medium transition-colors whitespace-nowrap ${
+                      !preserveLayoutOnSwitch
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Gaya + Layout
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreserveLayoutOnSwitch(true)}
+                    title="Ganti warna, font, efek & background saja tanpa mengubah posisi/ukuran/mode baris"
+                    className={`h-6 rounded text-[10px] font-medium transition-colors whitespace-nowrap ${
+                      preserveLayoutOnSwitch
+                        ? 'bg-emerald-600 text-white'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Gaya Saja
+                  </button>
+                </div>
+
+                {/* Category Filter Tabs */}
+                <div className="flex flex-wrap gap-1">
+                  {THEME_CATEGORY_FILTERS.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setThemeCategory(cat.id)}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-medium transition-colors border ${
+                        themeCategory === cat.id
+                          ? 'border-indigo-400 bg-indigo-500/25 text-indigo-100'
+                          : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="relative">
                   <Search className="h-3.5 w-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
@@ -873,33 +929,43 @@ export function UnifiedEditorLeftSidebar({
                   />
                 </div>
                 <div className="grid grid-cols-1 gap-1.5 max-h-[380px] overflow-y-auto pr-0.5">
-                  {mergedThemeList.map((t) => {
-                    const selected = t.id === theme.id;
-                    const tVip = isVipFourTheme(t);
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => onSwitchThemeVisual(t)}
-                        className={`w-full rounded-lg border px-2.5 py-2 text-left transition-colors ${
-                          selected
-                            ? 'border-indigo-500 bg-indigo-500/15 text-white'
-                            : 'border-slate-800 bg-slate-900/70 text-slate-200 hover:border-slate-600'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-medium truncate inline-flex items-center gap-1.5">
-                            {tVip && <Crown className="h-3 w-3 text-amber-300 shrink-0" />}
-                            <span className="truncate">{t.name}</span>
-                          </span>
-                          {selected && <Check className="h-3.5 w-3.5 text-indigo-300 shrink-0" />}
-                        </div>
-                        <p className="text-[10px] text-slate-400 truncate mt-0.5">
-                          {t.typography.fontFamily} · {t.backgroundType}
-                        </p>
-                      </button>
-                    );
-                  })}
+                  {mergedThemeList.length === 0 ? (
+                    <p className="py-6 text-center text-[11px] text-slate-500">
+                      Tidak ada tema di kategori ini.
+                    </p>
+                  ) : (
+                    mergedThemeList.map((t) => {
+                      const selected = t.id === theme.id;
+                      const tVip = isVipFourTheme(t);
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onMouseEnter={() => preloadThemeAssets(t)}
+                          onClick={() => onSwitchThemeVisual(t, preserveLayoutOnSwitch)}
+                          className={`w-full rounded-lg border p-1.5 text-left transition-colors flex items-center gap-2 ${
+                            selected
+                              ? 'border-indigo-500 bg-indigo-500/15 text-white'
+                              : 'border-slate-800 bg-slate-900/70 text-slate-200 hover:border-slate-600'
+                          }`}
+                        >
+                          <ThemeThumbnailPreview theme={t} compact className="w-14" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="text-[11px] font-medium truncate inline-flex items-center gap-1">
+                                {tVip && <Crown className="h-2.5 w-2.5 text-amber-300 shrink-0" />}
+                                <span className="truncate">{t.name}</span>
+                              </span>
+                              {selected && <Check className="h-3 w-3 text-indigo-300 shrink-0" />}
+                            </div>
+                            <p className="text-[10px] text-slate-400 truncate mt-0.5">
+                              {t.typography.fontFamily} · {t.backgroundType}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
               </div>
             )}

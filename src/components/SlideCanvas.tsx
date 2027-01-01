@@ -42,6 +42,8 @@ import {
 } from '@/src/utils/scheduleSlides';
 import { VipFourThemeStage } from '@/src/components/VipFourThemeStage';
 import { isVipFourEffect } from '@/src/utils/vipFourThemes';
+import { resolveEffectiveTypographyForSlide } from '@/src/utils/sectionLayout';
+import { preloadTypographyFonts } from '@/src/utils/themeAssetPreloader';
 import {
   applyAudioSinkSafe,
   getSavedAudioSinkId,
@@ -1181,7 +1183,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
   fallbackMotionConfig,
   fallbackCustomMotionPalette,
   fallbackBackgroundColor,
-  typography,
+  typography: baseTypography,
   bibleTypography,
   logoConfig,
   animationNonce = 0,
@@ -1211,6 +1213,10 @@ export const SlideCanvas = React.memo(function SlideCanvas({
   mediaVolume = 1,
   consoleMonitorMode = false,
 }: SlideCanvasProps) {
+  const typography = useMemo(
+    () => resolveEffectiveTypographyForSlide(baseTypography, slide),
+    [baseTypography, slide]
+  );
   const svgUid = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const canvasRef = React.useRef<HTMLDivElement | null>(null);
   const safeAreaRef = React.useRef<HTMLDivElement | null>(null);
@@ -1291,6 +1297,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
     });
     const ownerDoc = canvasRef.current?.ownerDocument;
     void ensureFontLoaded(typography.fontFamily, typography.fontWeight, ownerDoc);
+    preloadTypographyFonts(typography, ownerDoc);
     if (bibleTypography?.fontFamily) {
       void ensureFontLoaded(bibleTypography.fontFamily, bibleTypography.fontWeight ?? 700, ownerDoc);
     }
@@ -1299,6 +1306,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
     thumbnailMode,
     typography.fontFamily,
     typography.fontWeight,
+    typography.textEffect,
     bibleTypography?.fontFamily,
     bibleTypography?.fontWeight,
   ]);
@@ -3341,6 +3349,21 @@ export const SlideCanvas = React.memo(function SlideCanvas({
                 typography={typography}
                 scale={effectiveScale}
                 designWidth={designDims.width}
+                progressiveMode={isProgressiveDualLine || isTwoWordsProgressive}
+                progressiveActiveText={
+                  isTwoWordsProgressive
+                    ? twoWordsData.activeLines.join(' ')
+                    : isProgressiveDualLine
+                    ? progressivePair.activeLine
+                    : undefined
+                }
+                progressivePreviewText={
+                  isTwoWordsProgressive
+                    ? twoWordsData.previewLines.join(' ')
+                    : isProgressiveDualLine
+                    ? progressivePair.previewLine
+                    : undefined
+                }
               />
             </div>
           ) : (() => {

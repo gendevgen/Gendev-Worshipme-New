@@ -19,7 +19,10 @@ import type {
   MotionEngineConfig,
   MotionLyricLayout,
   MotionQuality,
+  SectionLayoutOverride,
+  SlideContent,
   SlideTransition,
+  SongSectionLayoutKey,
   TextAnimationEasing,
   TextEffectStyle,
   TextEntranceAnimation,
@@ -28,6 +31,7 @@ import type {
   TypographyStyleId,
   WorshipTheme,
 } from '@/src/types';
+import { SECTION_LAYOUT_OPTIONS, detectSlideSectionKey } from '@/src/utils/sectionLayout';
 import { resolveFontStack } from '@/src/utils/dynamicLyrics';
 import {
   TEXT_ANIMATION_2_OPTIONS,
@@ -88,11 +92,19 @@ const LEGACY_ANIMATIONS = TEXT_ANIMATION_OPTIONS.filter(
   (a) => !TEXT_ANIMATION_2_OPTIONS.some((v2) => v2.id === a.id)
 );
 
-type InspectorSectionId = 'position' | 'typography' | 'style' | 'background' | 'animation' | 'advanced';
+type InspectorSectionId =
+  | 'position'
+  | 'sections'
+  | 'typography'
+  | 'style'
+  | 'background'
+  | 'animation'
+  | 'advanced';
 
 interface UnifiedEditorRightInspectorProps {
   theme: WorshipTheme;
   motionConfig: MotionEngineConfig;
+  activeSlide?: SlideContent | null;
   selectedLayers?: UnifiedLayerId[];
   onSelectLayer?: (layer: UnifiedLayerId, multi?: boolean) => void;
   onUpdateTheme: (patch: Partial<WorshipTheme>, recordHistory?: boolean) => void;
@@ -109,6 +121,7 @@ interface UnifiedEditorRightInspectorProps {
 export function UnifiedEditorRightInspector({
   theme,
   motionConfig,
+  activeSlide = null,
   selectedLayers = [],
   onSelectLayer,
   onUpdateTheme,
@@ -123,12 +136,15 @@ export function UnifiedEditorRightInspector({
 }: UnifiedEditorRightInspectorProps) {
   const [openSections, setOpenSections] = useState<Record<InspectorSectionId, boolean>>({
     position: true,
+    sections: false,
     typography: true,
     style: true,
     background: false,
     animation: false,
     advanced: false,
   });
+  const [editingSectionKey, setEditingSectionKey] = useState<SongSectionLayoutKey>('chorus');
+  const detectedSectionKey = detectSlideSectionKey(activeSlide);
   const [fontPickerOpen, setFontPickerOpen] = useState(false);
   const [fontSearch, setFontSearch] = useState('');
   const [vipTargetOverride, setVipTargetOverride] = useState<'line1' | 'line2' | 'both' | null>(null);
@@ -685,6 +701,219 @@ export function UnifiedEditorRightInspector({
                 <RotateCcw className="h-3 w-3" /> Reset Posisi
               </button>
             </div>
+          </div>
+        )}
+      </section>
+
+      {/* 1B. PER-SECTION SONG LAYOUT OVERRIDES (Bait, Reff, Pre-Chorus, Bridge, Intro, Ending) */}
+      <section>
+        <SectionHeader id="sections" title="Layout per Bagian Lagu" />
+        {openSections.sections && (
+          <div className="px-3.5 pb-3.5 space-y-2.5">
+            <p className="text-[10px] text-slate-400 leading-relaxed">
+              Atur posisi atau skala khusus untuk bagian lagu tertentu (mis. <span className="text-slate-200">Reff</span> lebih besar di tengah, <span className="text-slate-200">Bait</span> di bawah) tanpa mengubah warna &amp; font tema.
+            </p>
+            {detectedSectionKey && (
+              <div className="flex items-center justify-between rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-1 text-[10px]">
+                <span className="text-indigo-200">
+                  Slide aktif: <strong className="uppercase">{detectedSectionKey.replace('_', ' ')}</strong>
+                </span>
+                {editingSectionKey !== detectedSectionKey && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingSectionKey(detectedSectionKey)}
+                    className="text-indigo-300 hover:text-white underline"
+                  >
+                    Pilih
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="grid grid-cols-3 gap-1">
+              {SECTION_LAYOUT_OPTIONS.map((opt) => {
+                const hasOv = Boolean(typ.sectionLayouts?.[opt.id]);
+                const active = editingSectionKey === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setEditingSectionKey(opt.id)}
+                    className={`relative h-7 rounded-md border text-[10px] font-medium transition-colors truncate px-1 ${
+                      active
+                        ? 'border-indigo-500 bg-indigo-600 text-white'
+                        : hasOv
+                        ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-100'
+                        : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
+                    }`}
+                    title={opt.desc}
+                  >
+                    {opt.shortLabel}
+                    {hasOv && (
+                      <span className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {(() => {
+              const curOv: SectionLayoutOverride = typ.sectionLayouts?.[editingSectionKey] || {};
+              const hasOverride = Boolean(typ.sectionLayouts?.[editingSectionKey]);
+              const patchSection = (patch: Partial<SectionLayoutOverride>) => {
+                onUpdateTypography({
+                  sectionLayouts: {
+                    ...(typ.sectionLayouts || {}),
+                    [editingSectionKey]: { ...curOv, ...patch },
+                  },
+                });
+              };
+              const clearSection = () => {
+                const nextMap = { ...(typ.sectionLayouts || {}) };
+                delete nextMap[editingSectionKey];
+                onUpdateTypography({
+                  sectionLayouts: Object.keys(nextMap).length > 0 ? nextMap : undefined,
+                });
+              };
+
+              return (
+                <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-slate-200">
+                      {SECTION_LAYOUT_OPTIONS.find((o) => o.id === editingSectionKey)?.label}
+                    </span>
+                    {hasOverride && (
+                      <button
+                        type="button"
+                        onClick={clearSection}
+                        className="text-[10px] text-rose-300 hover:text-rose-200"
+                      >
+                        Reset Bagian
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="flex rounded border border-slate-800 bg-slate-900 p-0.5">
+                      {(
+                        [
+                          ['left', AlignLeft],
+                          ['center', AlignCenter],
+                          ['right', AlignRight],
+                        ] as const
+                      ).map(([al, Icon]) => (
+                        <button
+                          key={al}
+                          type="button"
+                          onClick={() => patchSection({ textAlign: al })}
+                          className={`flex-1 h-6 rounded flex items-center justify-center ${
+                            (curOv.textAlign ?? typ.textAlign) === al
+                              ? 'bg-indigo-600 text-white'
+                              : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          <Icon className="h-3 w-3" />
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex rounded border border-slate-800 bg-slate-900 p-0.5">
+                      {(
+                        [
+                          ['top', 'A'],
+                          ['middle', 'T'],
+                          ['bottom', 'B'],
+                        ] as const
+                      ).map(([va, short]) => (
+                        <button
+                          key={va}
+                          type="button"
+                          title={va === 'top' ? 'Atas' : va === 'bottom' ? 'Bawah' : 'Tengah'}
+                          onClick={() => patchSection({ verticalAlign: va })}
+                          className={`flex-1 h-6 rounded text-[10px] font-semibold ${
+                            (curOv.verticalAlign ?? typ.verticalAlign) === va
+                              ? 'bg-indigo-600 text-white'
+                              : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {short}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="block space-y-0.5">
+                      <span className="text-[10px] text-slate-400">Skala Font (%)</span>
+                      <input
+                        type="number"
+                        min={60}
+                        max={150}
+                        step={5}
+                        value={curOv.fontScalePct ?? 100}
+                        onChange={(e) =>
+                          patchSection({
+                            fontScalePct: Math.min(150, Math.max(60, Number(e.target.value) || 100)),
+                          })
+                        }
+                        className="w-full h-7 rounded border border-slate-700 bg-slate-900 px-2 font-mono text-[11px] tabular-nums text-slate-100"
+                      />
+                    </label>
+                    <label className="block space-y-0.5">
+                      <span className="text-[10px] text-slate-400">Lebar (%)</span>
+                      <input
+                        type="number"
+                        min={30}
+                        max={100}
+                        step={2}
+                        value={curOv.maxWidthPct ?? typ.maxWidthPct ?? 92}
+                        onChange={(e) =>
+                          patchSection({
+                            maxWidthPct: Math.min(100, Math.max(30, Number(e.target.value) || 92)),
+                          })
+                        }
+                        className="w-full h-7 rounded border border-slate-700 bg-slate-900 px-2 font-mono text-[11px] tabular-nums text-slate-100"
+                      />
+                    </label>
+                    <label className="block space-y-0.5">
+                      <span className="text-[10px] text-slate-400">
+                        {isVip ? 'Geser Y (px)' : 'Geser Y (%)'}
+                      </span>
+                      <input
+                        type="number"
+                        min={isVip ? -300 : -30}
+                        max={isVip ? 300 : 30}
+                        step={isVip ? 10 : 1}
+                        value={isVip ? curOv.vipOffsetY ?? typ.vipOffsetY ?? 0 : curOv.offsetY ?? typ.offsetY ?? 0}
+                        onChange={(e) => {
+                          const v = Number(e.target.value) || 0;
+                          patchSection(
+                            isVip
+                              ? { vipOffsetY: Math.min(300, Math.max(-300, v)) }
+                              : { offsetY: Math.min(30, Math.max(-30, v)) }
+                          );
+                        }}
+                        className="w-full h-7 rounded border border-slate-700 bg-slate-900 px-2 font-mono text-[11px] tabular-nums text-slate-100"
+                      />
+                    </label>
+                    <label className="block space-y-0.5">
+                      <span className="text-[10px] text-slate-400">Jarak Baris (px)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={60}
+                        step={2}
+                        value={curOv.lineSpacingPx ?? typ.lineSpacingPx ?? 0}
+                        onChange={(e) =>
+                          patchSection({
+                            lineSpacingPx: Math.min(60, Math.max(0, Number(e.target.value) || 0)),
+                          })
+                        }
+                        className="w-full h-7 rounded border border-slate-700 bg-slate-900 px-2 font-mono text-[11px] tabular-nums text-slate-100"
+                      />
+                    </label>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
       </section>

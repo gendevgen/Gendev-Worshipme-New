@@ -26,6 +26,7 @@ import {
   mergeWithBuiltInBibleThemes,
   mergeWithBuiltInThemes,
 } from '@/src/utils/worshipThemes';
+import { preloadThemeAssets, preloadTypographyFonts } from '@/src/utils/themeAssetPreloader';
 import {
   getDefaultBackgroundForScheduleKind,
   isIndependentScheduleType,
@@ -1477,6 +1478,15 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
         : normalizeStableTypography({ ...settings.typography });
       const maxSlideIdx = Math.max(0, (item.slides?.length ?? 1) - 1);
       const clampedSlideIndex = Math.min(maxSlideIdx, Math.max(0, Math.floor(Number(slideIndex) || 0)));
+      preloadTypographyFonts(effectiveTyp);
+      if (item.backgroundUrl && item.backgroundType === 'image') {
+        preloadThemeAssets({
+          typography: effectiveTyp,
+          backgroundType: item.backgroundType,
+          backgroundUrl: item.backgroundUrl,
+          motionConfig: item.motionConfig,
+        });
+      }
       setPreviewState((prev) => ({
         ...prev,
         item,
@@ -3168,6 +3178,7 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
         setHasTemporaryTypographyOverride(false);
       }
       const theme = getThemeById(themes, themeId) || themes[0];
+      preloadThemeAssets(theme);
       const themeScalingMode =
         theme.typography.textScalingMode ??
         (theme.typography.autoFitFullScreen ? 'fill' : 'consistent');

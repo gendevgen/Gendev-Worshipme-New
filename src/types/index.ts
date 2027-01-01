@@ -361,11 +361,37 @@ export interface TypographyConfig {
   /** Optional Unified Visual Editor layout separation (Theme identity vs Layout zones vs Lyrics mode) */
   layoutPresetId?: string;
   customLayoutZones?: Partial<Record<LyricsDisplayMode, LyricLayoutZoneConfig>>;
+  /** Optional per-section layout overrides (Bait/Verse, Reff/Chorus, Pre-Chorus, Bridge, Intro, Ending) */
+  sectionLayouts?: Partial<Record<SongSectionLayoutKey, SectionLayoutOverride>>;
   /** Optional CSS object-position / object-size for theme background images/videos */
   backgroundPosition?: string;
   backgroundSize?: 'cover' | 'contain' | 'auto';
   performanceMode?: 'auto' | 'high' | 'low';
   designResolutionOverride?: string;
+}
+
+export type SongSectionLayoutKey =
+  | 'verse'
+  | 'chorus'
+  | 'pre_chorus'
+  | 'bridge'
+  | 'intro'
+  | 'ending';
+
+export interface SectionLayoutOverride {
+  textAlign?: 'left' | 'center' | 'right';
+  verticalAlign?: 'top' | 'middle' | 'bottom';
+  offsetX?: number;
+  offsetY?: number;
+  maxWidthPct?: number;
+  safeAreaPaddingPct?: number;
+  /** Font scale multiplier in percent (60–150, default 100) */
+  fontScalePct?: number;
+  lineSpacingPx?: number;
+  /** Optional VIP vertical offset & scale overrides for this section */
+  vipOffsetY?: number;
+  vipLine1Scale?: number;
+  vipLine2Scale?: number;
 }
 
 /**

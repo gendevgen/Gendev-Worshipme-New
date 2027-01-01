@@ -125,6 +125,7 @@ export const KNOWN_TYPOGRAPHY_KEYS = new Set<string>([
   'autoSafeGuard',
   'layoutPresetId',
   'customLayoutZones',
+  'sectionLayouts',
   'backgroundPosition',
   'backgroundSize',
   'performanceMode',
@@ -496,6 +497,80 @@ export function applyLayoutPresetToTypography(
     ...preset.patch,
     layoutPresetId: preset.id,
     customLayoutZones: nextZones,
+  };
+}
+
+/**
+ * Keys on TypographyConfig that represent layout/positioning/sizing geometry
+ * rather than visual theme identity (colors, fonts, effects, shadows, animations).
+ */
+export const THEME_LAYOUT_PRESERVE_KEYS = [
+  'displayMode',
+  'longTextPolicy',
+  'textAlign',
+  'verticalAlign',
+  'offsetX',
+  'offsetY',
+  'maxWidthPct',
+  'safeAreaPaddingPct',
+  'lineHeight',
+  'lineSpacingPx',
+  'layoutPresetId',
+  'customLayoutZones',
+  'sectionLayouts',
+  'autoFitMode',
+  'textScalingMode',
+  'autoFitFullScreen',
+  'autoFitScope',
+  'lockFontSize',
+  'manualFontSize',
+  'maxFontSize',
+  'minFontSize',
+  'opticalFitEnabled',
+  'autoSafeGuard',
+  'vipLine1Scale',
+  'vipLine2Scale',
+  'vipOffsetY',
+  'vipLine1OffsetX',
+  'vipLine1OffsetY',
+  'vipLine2OffsetX',
+  'vipLine2OffsetY',
+  'vipLine1WidthPct',
+  'vipLine2WidthPct',
+  'vipLine1RotateDeg',
+  'vipLine2RotateDeg',
+  'vipHideLine1',
+  'vipHideLine2',
+] as const satisfies ReadonlyArray<keyof TypographyConfig>;
+
+/**
+ * Applies a theme's visual identity (background, colors, font family, effects, animations)
+ * onto the current editor theme WITHOUT overwriting operator-customized layout geometry,
+ * positioning, widths, section overrides, or display mode.
+ */
+export function mergeThemeStyleKeepingLayout(
+  currentTheme: WorshipTheme,
+  nextStyleTheme: WorshipTheme
+): WorshipTheme {
+  const preservedLayout: Partial<TypographyConfig> = {};
+  for (const key of THEME_LAYOUT_PRESERVE_KEYS) {
+    const val = currentTheme.typography[key];
+    if (val !== undefined) {
+      (preservedLayout as Record<string, unknown>)[key] =
+        val && typeof val === 'object' ? deepClone(val) : val;
+    }
+  }
+  return {
+    ...nextStyleTheme,
+    // Keep the operator's theme identity name/id if editing an existing theme,
+    // only replacing visual style & background assets.
+    id: currentTheme.id,
+    name: currentTheme.name,
+    isBuiltIn: currentTheme.isBuiltIn,
+    typography: {
+      ...nextStyleTheme.typography,
+      ...preservedLayout,
+    },
   };
 }
 

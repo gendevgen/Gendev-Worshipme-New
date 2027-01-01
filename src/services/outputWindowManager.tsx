@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { AppSettings, BibleTypographyConfig, LiveState, LogoScreenConfig, StageState, WorshipTheme, PlaylistItem } from '@/src/types';
 import { DEFAULT_TYPOGRAPHY } from '@/src/utils/dynamicLyrics';
 import { getThemeById, mergeWithBuiltInThemes } from '@/src/utils/worshipThemes';
+import { preloadThemeAssets, preloadTypographyFonts } from '@/src/utils/themeAssetPreloader';
 import { ProjectorOutputContent } from '@/src/pages/ProjectorOutputView';
 import { StageDisplayContent } from '@/src/pages/StageDisplayView';
 import {
@@ -297,6 +298,8 @@ export function syncPopupOutputState(
     cachedResolvedDefaultTheme =
       getThemeById(cachedMergedThemes, settings.defaultThemeId) || cachedMergedThemes[0];
   }
+  preloadThemeAssets(cachedResolvedDefaultTheme);
+  preloadTypographyFonts(liveState.typography);
   latestSnapshot = {
     liveState,
     stageState,
@@ -328,13 +331,22 @@ function PopupOutputHost({
   }));
 
   useEffect(() => {
-    const handler = (next: SnapshotState) => setSnap(next);
+    const syncPreload = (next: SnapshotState) => {
+      const popupDoc = activePopups[kind]?.document;
+      preloadThemeAssets(next.fallbackTheme, popupDoc);
+      preloadTypographyFonts(next.liveState.typography, popupDoc);
+    };
+    const handler = (next: SnapshotState) => {
+      syncPreload(next);
+      setSnap(next);
+    };
     stateSubscribers.add(handler);
+    syncPreload(latestSnapshot);
     prefetchBackgroundDataUrl(latestSnapshot.liveState.item?.backgroundUrl);
     return () => {
       stateSubscribers.delete(handler);
     };
-  }, []);
+  }, [kind]);
 
   if (kind === 'stage') {
     return (

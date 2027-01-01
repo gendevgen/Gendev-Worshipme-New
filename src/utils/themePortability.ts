@@ -1,3 +1,4 @@
+import { sanitizeSectionLayouts } from '@/src/utils/sectionLayout';
 import type {
   AutoFitMode,
   LyricsDisplayMode,
@@ -305,6 +306,9 @@ function sanitizeTypographyForImport(raw: unknown): TypographyConfig {
       !Array.isArray(val)
     ) {
       extraTypProps[key] = val;
+    } else if (key === 'sectionLayouts') {
+      const cleanedSections = sanitizeSectionLayouts(val);
+      if (cleanedSections) extraTypProps[key] = cleanedSections;
     } else if (key === 'backgroundPosition' && typeof val === 'string' && val.trim()) {
       extraTypProps[key] = val.trim().slice(0, 64);
     } else if (

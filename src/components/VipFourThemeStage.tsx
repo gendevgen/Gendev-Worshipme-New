@@ -9,7 +9,12 @@ interface VipFourThemeStageProps {
   scale: number;
   designWidth?: number;
   overrideText?: string;
+  progressiveMode?: boolean;
+  progressiveActiveText?: string;
+  progressivePreviewText?: string;
 }
+
+const VipProgressiveContext = React.createContext<boolean>(false);
 
 function clampHex(input: string | undefined, fallback: string): string {
   if (!input || typeof input !== 'string') return fallback;
@@ -286,6 +291,7 @@ function VipItemSafeGuard({
 }) {
   const outerRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
+  const isProgressiveDimmed = React.useContext(VipProgressiveContext) && itemId === 'line2';
   const [guard, setGuard] = useState({ scale: 1, scaleX: 1, nudgeX: 0, nudgeY: 0, clamped: false });
   const appliedRef = useRef({ scale: 1, scaleX: 1, nudgeX: 0, nudgeY: 0 });
 
@@ -424,11 +430,17 @@ function VipItemSafeGuard({
       ref={outerRef}
       data-vip-item={itemId}
       data-vip-clamped={guard.clamped ? 'true' : undefined}
+      data-vip-progressive-dim={isProgressiveDimmed ? 'true' : undefined}
       className={`${fullWidthOuter ? 'flex w-full' : 'inline-flex'} items-center justify-center ${outerClassName}`}
       style={{
         ...outerStyle,
         transform: combinedOuterTransform,
         transformOrigin: outerStyle?.transformOrigin || 'center center',
+        opacity: isProgressiveDimmed ? 0.44 : outerStyle?.opacity,
+        filter: isProgressiveDimmed ? 'saturate(0.72)' : outerStyle?.filter,
+        transition: isProgressiveDimmed
+          ? 'opacity 320ms ease, filter 320ms ease, transform 320ms ease'
+          : outerStyle?.transition,
       }}
     >
       <div
@@ -459,12 +471,21 @@ export function VipFourThemeStage({
   scale,
   designWidth = 1920,
   overrideText,
+  progressiveMode = false,
+  progressiveActiveText,
+  progressivePreviewText,
 }: VipFourThemeStageProps) {
   const sourceText = overrideText !== undefined ? overrideText : slide.text || '';
-  const { line1: raw1, line2: raw2 } = splitVipTwoLines(
+  const fallbackSplit = splitVipTwoLines(
     sourceText,
     overrideText !== undefined ? undefined : slide.lines
   );
+  const raw1 = progressiveMode
+    ? (progressiveActiveText ?? fallbackSplit.line1).trim()
+    : fallbackSplit.line1;
+  const raw2 = progressiveMode
+    ? (progressivePreviewText ?? fallbackSplit.line2).trim()
+    : fallbackSplit.line2;
   if (!raw1 && !raw2) return null;
 
   const isCondensed =
@@ -611,14 +632,16 @@ export function VipFourThemeStage({
   const disableGlobalAutoShrink = isManualSizing || hasPerItemTransform || !autoSafeGuard;
 
   const wrap = (children: React.ReactNode, backdrop?: React.ReactNode) => (
-    <VipAutoFitBox
-      signature={fitSignature}
-      offsetYPx={offsetYPx}
-      disableAutoShrink={disableGlobalAutoShrink}
-      backdrop={backdrop}
-    >
-      {children}
-    </VipAutoFitBox>
+    <VipProgressiveContext.Provider value={Boolean(progressiveMode)}>
+      <VipAutoFitBox
+        signature={fitSignature}
+        offsetYPx={offsetYPx}
+        disableAutoShrink={disableGlobalAutoShrink}
+        backdrop={backdrop}
+      >
+        {children}
+      </VipAutoFitBox>
+    </VipProgressiveContext.Provider>
   );
 
   // ── VIP 1: Ribbon Brush ───────────────────────────────────────────────────

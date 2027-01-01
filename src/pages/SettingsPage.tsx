@@ -50,6 +50,15 @@ import {
 } from '@/src/services/outputWindowManager';
 import { GeminiModelsPanel } from '@/src/components/GeminiModelsPanel';
 import { SlideCanvas } from '@/src/components/SlideCanvas';
+import { ThemeThumbnailPreview } from '@/src/components/ThemeThumbnailPreview';
+import { UnifiedVisualEditorModal } from '@/src/components/UnifiedVisualEditorModal';
+import {
+  THEME_CATEGORY_FILTERS,
+  matchesThemeCategoryFilter,
+  preloadThemeAssets,
+  type ThemeCategoryFilterId,
+} from '@/src/utils/themeAssetPreloader';
+import { isVipFourTheme } from '@/src/utils/vipFourThemes';
 import {
   buildBibleThemePreviewGradient,
   DEFAULT_BIBLE_TYPOGRAPHY,
@@ -86,6 +95,7 @@ import type {
   BibleVersion,
   LogoScreenConfig,
   LyricsDisplayMode,
+  MediaItem,
   MotionBackdropPreset,
   MotionLyricLayout,
   ProjectorResolutionPreset,
@@ -136,6 +146,9 @@ export function SettingsPage() {
     notify,
     themes,
     defaultTheme,
+    saveTheme,
+    deleteTheme,
+    resetBuiltInTheme,
     applyThemeToAllSongs,
     updateGlobalTypography,
     updateLogoConfig,
@@ -161,6 +174,9 @@ export function SettingsPage() {
   const [songAnimNonce, setSongAnimNonce] = useState(0);
   const [bibleAnimNonce, setBibleAnimNonce] = useState(0);
   const [bibleSampleIdx, setBibleSampleIdx] = useState<0 | 1>(1);
+  const [themeCategoryFilter, setThemeCategoryFilter] = useState<ThemeCategoryFilterId>('all');
+  const [visualEditorOpen, setVisualEditorOpen] = useState(false);
+  const [editorMediaItems, setEditorMediaItems] = useState<MediaItem[]>([]);
   const [editingBibleTheme, setEditingBibleTheme] = useState<{
     id: string;
     name: string;
@@ -571,16 +587,32 @@ export function SettingsPage() {
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-8 text-xs"
-                  onClick={() => setSongAnimNonce((n) => n + 1)}
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-amber-400" /> Putar Ulang Animasi
-                </Button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-xs"
+                    onClick={() => setSongAnimNonce((n) => n + 1)}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-amber-400" /> Ulang Animasi
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-xs border-indigo-400/45 bg-indigo-500/15 text-indigo-100 hover:bg-indigo-500/25"
+                    onClick={() => {
+                      if (editorMediaItems.length === 0) {
+                        void api.getMedia().then((m) => setEditorMediaItems(m)).catch(() => {});
+                      }
+                      setVisualEditorOpen(true);
+                    }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> Edit di Editor Visual
+                  </Button>
+                </div>
                 <Button
                   type="button"
                   size="sm"
@@ -592,31 +624,73 @@ export function SettingsPage() {
                 </Button>
               </div>
 
+              {defaultTheme && isVipFourTheme(defaultTheme) && (
+                <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-100 flex items-center justify-between gap-2">
+                  <span>
+                    Tema default ini bertipe <strong>VIP</strong>. Posisi &amp; skala Baris 1/2 diatur presisi melalui Editor Visual.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setVisualEditorOpen(true)}
+                    className="shrink-0 underline font-semibold text-amber-200 hover:text-white cursor-pointer"
+                  >
+                    Atur
+                  </button>
+                </div>
+              )}
+
               <div className="pt-2 border-t border-violet-400/15 space-y-2">
-                <label className="text-violet-100 font-semibold block">
-                  Pilih Tema Default untuk Semua Lagu
-                </label>
-                <div className="grid grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-1">
-                  {themes.map((t) => {
-                    const isDef = defaultTheme?.id === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => void applyThemeToAllSongs(t.id)}
-                        className={`text-left rounded-xl border px-2.5 py-2 transition-all cursor-pointer ${
-                          isDef
-                            ? 'gw-pill-active border-violet-400/70 text-white font-semibold'
-                            : 'border-violet-400/15 bg-[#0D0822]/80 text-violet-100 hover:border-violet-400/45'
-                        }`}
-                      >
-                        <p className="text-[11px] truncate">{t.name}</p>
-                        <p className="text-[10px] text-violet-200/70 truncate">
-                          {t.typography.fontFamily} · {t.typography.textAnimation || 'fade_up'}
-                        </p>
-                      </button>
-                    );
-                  })}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-violet-100 font-semibold block">
+                    Pilih Tema Default untuk Semua Lagu
+                  </label>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {THEME_CATEGORY_FILTERS.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setThemeCategoryFilter(cat.id)}
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border transition-colors cursor-pointer ${
+                        themeCategoryFilter === cat.id
+                          ? 'border-violet-400 bg-violet-500/30 text-white'
+                          : 'border-violet-400/15 bg-[#0D0822]/70 text-violet-200/75 hover:text-white'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-60 overflow-y-auto pr-1">
+                  {themes
+                    .filter((t) => matchesThemeCategoryFilter(t, themeCategoryFilter))
+                    .map((t) => {
+                      const isDef = defaultTheme?.id === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onMouseEnter={() => preloadThemeAssets(t)}
+                          onClick={() => {
+                            preloadThemeAssets(t);
+                            void applyThemeToAllSongs(t.id);
+                          }}
+                          className={`text-left rounded-xl border p-1.5 transition-all cursor-pointer flex items-center gap-2 ${
+                            isDef
+                              ? 'gw-pill-active border-violet-400/70 text-white font-semibold'
+                              : 'border-violet-400/15 bg-[#0D0822]/80 text-violet-100 hover:border-violet-400/45'
+                          }`}
+                        >
+                          <ThemeThumbnailPreview theme={t} compact className="w-12" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[11px] truncate">{t.name}</p>
+                            <p className="text-[10px] text-violet-200/70 truncate">
+                              {t.typography.fontFamily} · {t.typography.textAnimation || 'fade_up'}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
                 </div>
               </div>
             </CardContent>
@@ -954,6 +1028,22 @@ export function SettingsPage() {
                 <Switch
                   checked={Boolean(draft.typography.uppercaseLyrics)}
                   onCheckedChange={(v) => patchDefaultTypography({ uppercaseLyrics: v })}
+                />
+              </label>
+
+              <label className="flex items-center justify-between">
+                <span className="text-violet-100">Optical Fit (Tinggi Besar)</span>
+                <Switch
+                  checked={draft.typography.opticalFitEnabled !== false}
+                  onCheckedChange={(v) => patchDefaultTypography({ opticalFitEnabled: v })}
+                />
+              </label>
+
+              <label className="flex items-center justify-between">
+                <span className="text-violet-100">Pagar Margin Aman</span>
+                <Switch
+                  checked={draft.typography.autoSafeGuard !== false}
+                  onCheckedChange={(v) => patchDefaultTypography({ autoSafeGuard: v })}
                 />
               </label>
 
@@ -3350,6 +3440,26 @@ export function SettingsPage() {
           </div>
         </div>
       )}
+
+      <UnifiedVisualEditorModal
+        open={visualEditorOpen}
+        initialMode="theme"
+        initialTheme={defaultTheme}
+        allThemes={themes}
+        mediaItems={editorMediaItems}
+        onClose={() => setVisualEditorOpen(false)}
+        onSaveTheme={async (theme, setAsDefaultAll) => {
+          await saveTheme(theme, setAsDefaultAll);
+          setSongAnimNonce((n) => n + 1);
+        }}
+        onDeleteTheme={async (themeId) => {
+          await deleteTheme(themeId);
+        }}
+        onResetBuiltInTheme={async (themeId) => {
+          await resetBuiltInTheme(themeId);
+        }}
+        onNotify={notify}
+      />
     </div>
   );
 }

@@ -41,6 +41,7 @@ import {
   createHistoryStack,
   deepClone,
   findBuiltInDefaultTheme,
+  mergeThemeStyleKeepingLayout,
   pushHistoryState,
   readSongForUnifiedEditor,
   readThemeForUnifiedEditor,
@@ -48,6 +49,7 @@ import {
   undoHistoryState,
   type HistoryStack,
 } from '@/src/utils/unifiedEditorAdapter';
+import { preloadThemeAssets } from '@/src/utils/themeAssetPreloader';
 import { UnifiedEditorTopBar, type UnifiedEditorMode } from './editor/UnifiedEditorTopBar';
 import {
   UnifiedEditorLeftSidebar,
@@ -181,6 +183,11 @@ export function UnifiedVisualEditorModal({
   const motionConfig = snapshot.motionConfig;
   const songDraft = snapshot.song;
   const isVip = isVipFourEffect(theme.typography.textEffect) || Boolean(theme.isVip);
+
+  useEffect(() => {
+    if (!open) return;
+    preloadThemeAssets(theme);
+  }, [open, theme.id, theme.backgroundUrl, theme.typography.fontFamily, theme.typography.textEffect]);
 
   const mutateSnapshot = useCallback(
     (updater: (prev: EditorSnapshot) => EditorSnapshot, recordHistory = true) => {
@@ -560,8 +567,12 @@ export function UnifiedVisualEditorModal({
     showMsg('Preset layout diterapkan tanpa mengubah gaya visual tema.');
   };
 
-  const handleSwitchThemeVisual = (nextTheme: WorshipTheme) => {
-    const prepared = readThemeForUnifiedEditor(nextTheme);
+  const handleSwitchThemeVisual = (nextTheme: WorshipTheme, preserveLayout = false) => {
+    preloadThemeAssets(nextTheme);
+    const preparedRaw = readThemeForUnifiedEditor(nextTheme);
+    const prepared = preserveLayout
+      ? mergeThemeStyleKeepingLayout(theme, preparedRaw)
+      : preparedRaw;
     const mc = resolveMotionEngineConfig(
       isMotionEngine2Preset(prepared.motionPreset) ? prepared.motionPreset : 'prism_immersive',
       prepared.motionConfig
@@ -572,7 +583,11 @@ export function UnifiedVisualEditorModal({
       motionConfig: mc,
     }));
     setSelectedLayers(isVipFourEffect(prepared.typography.textEffect) ? ['vip_line1'] : ['primary']);
-    showMsg(`Tema "${prepared.name}" diterapkan.`);
+    showMsg(
+      preserveLayout
+        ? `Gaya visual "${nextTheme.name}" diterapkan (layout dipertahankan).`
+        : `Tema "${prepared.name}" diterapkan.`
+    );
   };
 
   const handleApplyTypographyStyle = (styleId: TypographyStyleId) => {
@@ -936,6 +951,7 @@ export function UnifiedVisualEditorModal({
           <UnifiedEditorRightInspector
             theme={theme}
             motionConfig={motionConfig}
+            activeSlide={activeSlide}
             selectedLayers={selectedLayers}
             onSelectLayer={handleSelectLayer}
             onUpdateTheme={handleUpdateTheme}
