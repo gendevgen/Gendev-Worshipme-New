@@ -987,6 +987,12 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     document.documentElement.classList.toggle('gw-low-spec', Boolean(settings.general?.lowSpecMode));
   }, [settings.general?.lowSpecMode]);
+  useEffect(() => {
+    document.documentElement.classList.toggle(
+      'gw-hw-accel',
+      settings.media?.hardwareAcceleration !== false
+    );
+  }, [settings.media?.hardwareAcceleration]);
 
   // Initial fetch + WebSocket + BroadcastChannel synchronization
   useEffect(() => {
@@ -2318,6 +2324,62 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
     () => getThemeById(themes, settings.defaultThemeId) || themes[0],
     [settings.defaultThemeId, themes]
   );
+
+  // Automatically preload fonts & background images for every theme used in the active playlist
+  // so switching songs or going live stays instant with zero font-swap flicker.
+  useEffect(() => {
+    const viewMode = getCurrentViewMode();
+    if (viewMode === 'projector' || viewMode === 'stage') return;
+    if (typeof window === 'undefined') return;
+    if (settings.general?.installationProfile === 'minimal') return;
+    if (settings.media?.thumbnailCaching === false) return;
+
+    const runPreload = () => {
+      const seenThemeIds = new Set<string>();
+      if (defaultTheme) {
+        seenThemeIds.add(defaultTheme.id);
+        preloadThemeAssets(defaultTheme);
+      }
+      for (const item of playlist) {
+        if (!item) continue;
+        if (item.themeId && !seenThemeIds.has(item.themeId)) {
+          seenThemeIds.add(item.themeId);
+          const foundTheme = getThemeById(themes, item.themeId);
+          if (foundTheme) preloadThemeAssets(foundTheme);
+        } else if (item.customTypography) {
+          preloadTypographyFonts(item.customTypography);
+        }
+        if (item.companionThemeId && !seenThemeIds.has(item.companionThemeId)) {
+          seenThemeIds.add(item.companionThemeId);
+          const compTheme = getThemeById(themes, item.companionThemeId);
+          if (compTheme) preloadThemeAssets(compTheme);
+        }
+        if (item.backgroundType === 'image' && item.backgroundUrl) {
+          preloadThemeAssets({
+            typography: {
+              ...(defaultTheme?.typography || DEFAULT_TYPOGRAPHY),
+              ...(item.customTypography || {}),
+            },
+            backgroundType: 'image',
+            backgroundUrl: item.backgroundUrl,
+          });
+        }
+      }
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(runPreload, { timeout: 1500 });
+      return () => {
+        if (typeof win.cancelIdleCallback === 'function') win.cancelIdleCallback(idleId);
+      };
+    }
+    const timer = window.setTimeout(runPreload, 350);
+    return () => window.clearTimeout(timer);
+  }, [playlist, themes, defaultTheme, settings.general?.installationProfile, settings.media?.thumbnailCaching]);
 
   const resolveThemeForSong = useCallback(
     (songId?: string): WorshipTheme => {
@@ -3903,7 +3965,9 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
       const latest = settingsRef.current;
       if (latest === lastAutoSavedSettingsRef.current) return;
       lastAutoSavedSettingsRef.current = latest;
-      persistFullSettingsLocally(latest);
+      if (latest.general?.crashRecoveryEnabled !== false) {
+        persistFullSettingsLocally(latest);
+      }
       void api.saveSettings(latest).catch(() => {});
       setLastSavedAt(new Date().toISOString());
     }, intervalMs);
@@ -4256,7 +4320,13 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
       const warnLocked = () =>
         notify('Live Output sedang terkunci (Locked). Tekan tombol Locked atau huruf L untuk membuka.');
 
-      if (key === 'F5' || (key === 'Enter' && !isInteractiveTarget)) {
+      const takeLiveKey = (settings.shortcuts.takeLive || '').trim();
+      const lowerTakeLive = takeLiveKey.toLowerCase();
+      if (
+        key === 'F5' ||
+        (takeLiveKey && (key === takeLiveKey || (!isInteractiveTarget && key.toLowerCase() === lowerTakeLive))) ||
+        (key === 'Enter' && !isInteractiveTarget)
+      ) {
         e.preventDefault();
         if (isLocked) {
           warnLocked();
@@ -4302,14 +4372,17 @@ export function WorshipProvider({ children }: { children: React.ReactNode }) {
         }
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
         const lower = key.toLowerCase();
-        if (lower === settings.shortcuts.toggleLock.toLowerCase()) {
+        const lockKey = (settings.shortcuts.toggleLock || '').trim().toLowerCase();
+        const blackKey = (settings.shortcuts.blackScreen || '').trim().toLowerCase();
+        const clearKey = (settings.shortcuts.clearScreen || '').trim().toLowerCase();
+        if (lockKey && lower === lockKey) {
           e.preventDefault();
           void updateLive({ isLiveLocked: !liveState.isLiveLocked });
-        } else if (lower === settings.shortcuts.blackScreen.toLowerCase()) {
+        } else if (blackKey && lower === blackKey) {
           e.preventDefault();
           if (isLocked) warnLocked();
           else void updateLive({ isBlackScreen: !liveState.isBlackScreen });
-        } else if (lower === settings.shortcuts.clearScreen.toLowerCase()) {
+        } else if (clearKey && lower === clearKey) {
           e.preventDefault();
           if (isLocked) warnLocked();
           else void updateLive({ isClearScreen: !liveState.isClearScreen });

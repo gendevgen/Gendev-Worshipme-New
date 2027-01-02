@@ -15,12 +15,14 @@ import {
 import type {
   MotionEngineConfig,
   SlideContent,
+  SongSectionLayoutKey,
   TypographyConfig,
   WorshipTheme,
 } from '@/src/types';
 import { SlideCanvas } from '@/src/components/SlideCanvas';
 import { isVipFourEffect } from '@/src/utils/vipFourThemes';
 import { snapRelativeCoordinate } from '@/src/utils/unifiedEditorAdapter';
+import { SECTION_LAYOUT_OPTIONS } from '@/src/utils/sectionLayout';
 
 export type UnifiedLayerId =
   | 'background'
@@ -74,6 +76,9 @@ interface UnifiedEditorCanvasStageProps {
   onCommitHistorySnapshot: () => void;
   onFitToMargin?: () => void;
   onSmartSplitLyrics?: () => void;
+  previewSectionKey?: SongSectionLayoutKey | null;
+  previewSlideOverride?: SlideContent | null;
+  onPreviewSectionChange?: (key: SongSectionLayoutKey | null) => void;
 }
 
 interface MarginBreachState {
@@ -112,6 +117,9 @@ export function UnifiedEditorCanvasStage({
   onCommitHistorySnapshot,
   onFitToMargin,
   onSmartSplitLyrics,
+  previewSectionKey = null,
+  previewSlideOverride = null,
+  onPreviewSectionChange,
 }: UnifiedEditorCanvasStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [rects, setRects] = useState<Partial<Record<UnifiedLayerId, BoxRect>>>({});
@@ -129,8 +137,8 @@ export function UnifiedEditorCanvasStage({
   const typography = theme.typography;
   const isVip = isVipFourEffect(typography.textEffect);
   const safeSlideIdx = Math.min(Math.max(0, slideIndex), Math.max(0, slides.length - 1));
-  const activeSlide = slides[safeSlideIdx] || slides[0];
-  const nextSlide = slides[safeSlideIdx + 1] || null;
+  const activeSlide = previewSlideOverride || slides[safeSlideIdx] || slides[0];
+  const nextSlide = previewSlideOverride ? null : slides[safeSlideIdx + 1] || null;
   const is4x3 = previewResolution === '1440x1080';
   const is16x10 = previewResolution === '1280x800';
 
@@ -597,6 +605,68 @@ export function UnifiedEditorCanvasStage({
 
   return (
     <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#080A10] relative overflow-hidden">
+      {/* Quick Song Section Preview Bar (Bait, Reff, Pre-Chorus, Bridge, Intro, Ending) */}
+      {!previewOnly && onPreviewSectionChange && (
+        <div
+          className="shrink-0 flex items-center justify-between gap-2 px-3 py-1.5 border-b border-slate-800/80 bg-[#0B0E17]/95 overflow-x-auto"
+          role="tablist"
+          aria-label="Pratinjau Bagian Lagu"
+        >
+          <span className="text-[10px] font-medium text-slate-400 whitespace-nowrap shrink-0">
+            Uji Bagian:
+          </span>
+          <div className="flex items-center gap-1 min-w-0">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={previewSectionKey === null}
+              onClick={() => onPreviewSectionChange(null)}
+              className={`h-6 px-2.5 rounded-md text-[10px] font-medium whitespace-nowrap transition-colors border ${
+                previewSectionKey === null
+                  ? 'bg-indigo-600 border-indigo-500 text-white'
+                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
+              }`}
+            >
+              Slide Lagu ({slides.length})
+            </button>
+            {SECTION_LAYOUT_OPTIONS.map((opt) => {
+              const hasOverride = Boolean(typography.sectionLayouts?.[opt.id]);
+              const isSelected = previewSectionKey === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => onPreviewSectionChange(isSelected ? null : opt.id)}
+                  title={`${opt.label} — klik untuk langsung melihat pratinjau layout bagian ini`}
+                  className={`relative h-6 px-2.5 rounded-md text-[10px] font-medium whitespace-nowrap transition-colors border ${
+                    isSelected
+                      ? 'bg-violet-600 border-violet-400 text-white'
+                      : hasOverride
+                      ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-100 hover:bg-emerald-500/25'
+                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700'
+                  }`}
+                >
+                  {opt.shortLabel}
+                  {hasOverride && (
+                    <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 align-middle" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {previewSectionKey && (
+            <span
+              className="text-[10px] text-amber-300 whitespace-nowrap shrink-0 hidden sm:inline"
+              title="Slider Baris 1/2 di panel kanan mengubah tata letak global tema. Buka 'Layout per Bagian Lagu' untuk mengatur khusus bagian ini."
+            >
+              Mode Uji: {SECTION_LAYOUT_OPTIONS.find((o) => o.id === previewSectionKey)?.shortLabel} · (global vs khusus bagian)
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Subtle dotted drafting backdrop */}
       <div
         className="flex-1 min-h-0 w-full flex items-center justify-center p-4 sm:p-6 overflow-auto"

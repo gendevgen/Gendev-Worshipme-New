@@ -363,6 +363,8 @@ export interface TypographyConfig {
   customLayoutZones?: Partial<Record<LyricsDisplayMode, LyricLayoutZoneConfig>>;
   /** Optional per-section layout overrides (Bait/Verse, Reff/Chorus, Pre-Chorus, Bridge, Intro, Ending) */
   sectionLayouts?: Partial<Record<SongSectionLayoutKey, SectionLayoutOverride>>;
+  /** Optional smooth transition applied specifically when switching between different song sections (e.g. Bait -> Reff) */
+  sectionTransition?: SlideTransition;
   /** Optional CSS object-position / object-size for theme background images/videos */
   backgroundPosition?: string;
   backgroundSize?: 'cover' | 'contain' | 'auto';
@@ -977,6 +979,8 @@ export interface AppSettings {
     crashRecoveryEnabled: boolean;
     installationProfile: 'minimal' | 'standard' | 'full';
     lowSpecMode: boolean;
+    /** Automatically pause heavy preview animations in operator console while Projector HDMI is active */
+    pausePreviewWhenLive?: boolean;
   };
   logo?: LogoScreenConfig;
   appearance: {

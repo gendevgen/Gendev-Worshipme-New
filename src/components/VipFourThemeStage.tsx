@@ -14,7 +14,10 @@ interface VipFourThemeStageProps {
   progressivePreviewText?: string;
 }
 
-const VipProgressiveContext = React.createContext<boolean>(false);
+const VipProgressiveContext = React.createContext<{ active: boolean; line2PushYPx: number }>({
+  active: false,
+  line2PushYPx: 0,
+});
 
 function clampHex(input: string | undefined, fallback: string): string {
   if (!input || typeof input !== 'string') return fallback;
@@ -146,26 +149,27 @@ function VipAutoFitBox({
   signature,
   offsetYPx,
   disableAutoShrink = false,
+  progressiveMode = false,
+  minProgressiveGapPx = 14,
   backdrop,
   children,
 }: {
   signature: string;
   offsetYPx: number;
   disableAutoShrink?: boolean;
+  progressiveMode?: boolean;
+  minProgressiveGapPx?: number;
   backdrop?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const outerRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const [fitScale, setFitScale] = useState(1);
+  const [line2PushYPx, setLine2PushYPx] = useState(0);
   const appliedScaleRef = useRef(1);
+  const appliedPushRef = useRef(0);
 
   useLayoutEffect(() => {
-    if (disableAutoShrink) {
-      appliedScaleRef.current = 1;
-      setFitScale(1);
-      return;
-    }
     const outer = outerRef.current;
     const inner = innerRef.current;
     if (!outer || !inner) return;
@@ -176,6 +180,40 @@ function VipAutoFitBox({
 
       const curScale = Math.max(0.1, appliedScaleRef.current);
 
+      // Progressive anti-overlap guard: measure real rendered bottom of line1 vs unpushed top of line2.
+      // Read the exact push committed to the DOM attribute so measurement never drifts or snowballs.
+      let nextPush = 0;
+      let committedDomPush = 0;
+      if (progressiveMode) {
+        const el1 = inner.querySelector<HTMLElement>('[data-vip-item="line1"]');
+        const el2 = inner.querySelector<HTMLElement>('[data-vip-item="line2"]');
+        if (el1 && el2) {
+          const r1 = el1.getBoundingClientRect();
+          const r2 = el2.getBoundingClientRect();
+          committedDomPush = Number(el2.getAttribute('data-vip-progressive-push') || '0') || 0;
+          if (r1.height > 2 && r2.height > 2) {
+            const r2BaseTop = r2.top - committedDomPush * curScale;
+            const rawGapUnscaled = (r2BaseTop - r1.bottom) / curScale;
+            if (rawGapUnscaled < minProgressiveGapPx) {
+              nextPush = Math.min(200, Math.max(0, Math.ceil(minProgressiveGapPx - rawGapUnscaled)));
+            }
+          }
+        }
+      }
+
+      if (Math.abs(nextPush - appliedPushRef.current) > 1) {
+        appliedPushRef.current = nextPush;
+        setLine2PushYPx(nextPush);
+      }
+
+      if (disableAutoShrink) {
+        if (appliedScaleRef.current !== 1) {
+          appliedScaleRef.current = 1;
+          setFitScale(1);
+        }
+        return;
+      }
+
       const iRect = inner.getBoundingClientRect();
       let minL = iRect.left;
       let maxR = iRect.right;
@@ -183,25 +221,45 @@ function VipAutoFitBox({
       let maxB = iRect.bottom;
 
       const probeEls = inner.querySelectorAll<HTMLElement | SVGElement>(
-        '[data-vip-layer], [data-vip-bounds]'
+        '[data-vip-layer], [data-vip-bounds], [data-vip-item]'
       );
       probeEls.forEach((el) => {
         const r = el.getBoundingClientRect();
         if (r.width <= 0 && r.height <= 0) return;
+        let top = r.top;
+        let bottom = r.bottom;
+        if (progressiveMode && el.getAttribute('data-vip-item') === 'line2') {
+          const pendingDeltaPx = (nextPush - committedDomPush) * curScale;
+          if (pendingDeltaPx !== 0) {
+            top += pendingDeltaPx;
+            bottom += pendingDeltaPx;
+          }
+        }
         if (r.left < minL) minL = r.left;
         if (r.right > maxR) maxR = r.right;
-        if (r.top < minT) minT = r.top;
-        if (r.bottom > maxB) maxB = r.bottom;
+        if (top < minT) minT = top;
+        if (bottom > maxB) maxB = bottom;
       });
 
       const unscaledW = Math.max(1, (maxR - minL) / curScale);
-      const unscaledH = Math.max(1, (maxB - minT) / curScale);
+      const centerX = (oRect.left + oRect.right) / 2;
+      const centerY = (oRect.top + oRect.bottom) / 2;
+      // Measure symmetric extent around the stage center so downward progressive push
+      // shrinks the composition before line2 can clip below the bottom safe margin.
+      const unscaledSymW = Math.max(unscaledW, (2 * Math.max(centerX - minL, maxR - centerX)) / curScale);
+      const unscaledSymH = Math.max(
+        1,
+        Math.max(
+          (maxB - minT) / curScale,
+          (2 * Math.max(centerY - minT, maxB - centerY)) / curScale
+        )
+      );
 
       // Reserve clean breathing margin inside SlideCanvas's safe area box.
       const availW = oRect.width * 0.96;
-      const availH = oRect.height * 0.93;
+      const availH = oRect.height * (progressiveMode ? 0.9 : 0.93);
 
-      const rawFit = Math.min(1, availW / unscaledW, availH / unscaledH);
+      const rawFit = Math.min(1, availW / unscaledSymW, availH / unscaledSymH);
       const next = Math.max(0.16, Math.min(1, Math.floor(rawFit * 200) / 200));
 
       if (Math.abs(next - appliedScaleRef.current) > 0.008) {
@@ -230,31 +288,38 @@ function VipAutoFitBox({
       cancelAnimationFrame(raf);
       if (ro) ro.disconnect();
     };
-  }, [signature, disableAutoShrink]);
+  }, [signature, disableAutoShrink, progressiveMode, minProgressiveGapPx, line2PushYPx]);
+
+  const progressiveCtxValue = React.useMemo(
+    () => ({ active: progressiveMode, line2PushYPx }),
+    [progressiveMode, line2PushYPx]
+  );
 
   return (
-    <div
-      ref={outerRef}
-      data-vip-stage="true"
-      className="relative w-full h-full flex flex-col items-center justify-center select-none pointer-events-none"
-    >
-      {backdrop}
+    <VipProgressiveContext.Provider value={progressiveCtxValue}>
       <div
-        className="relative z-10 flex flex-col items-center justify-center w-full"
-        style={{ transform: offsetYPx !== 0 ? `translateY(${offsetYPx}px)` : undefined }}
+        ref={outerRef}
+        data-vip-stage="true"
+        className="relative w-full h-full flex flex-col items-center justify-center select-none pointer-events-none"
       >
+        {backdrop}
         <div
-          ref={innerRef}
-          className="flex flex-col items-center justify-center shrink-0"
-          style={{
-            transform: fitScale < 0.998 ? `scale(${fitScale})` : undefined,
-            transformOrigin: 'center center',
-          }}
+          className="relative z-10 flex flex-col items-center justify-center w-full"
+          style={{ transform: offsetYPx !== 0 ? `translateY(${offsetYPx}px)` : undefined }}
         >
-          {children}
+          <div
+            ref={innerRef}
+            className="flex flex-col items-center justify-center shrink-0"
+            style={{
+              transform: fitScale < 0.998 ? `scale(${fitScale})` : undefined,
+              transformOrigin: 'center center',
+            }}
+          >
+            {children}
+          </div>
         </div>
       </div>
-    </div>
+    </VipProgressiveContext.Provider>
   );
 }
 
@@ -291,7 +356,9 @@ function VipItemSafeGuard({
 }) {
   const outerRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
-  const isProgressiveDimmed = React.useContext(VipProgressiveContext) && itemId === 'line2';
+  const progCtx = React.useContext(VipProgressiveContext);
+  const isProgressiveDimmed = progCtx.active && itemId === 'line2';
+  const progressivePushYPx = isProgressiveDimmed ? progCtx.line2PushYPx : 0;
   const [guard, setGuard] = useState({ scale: 1, scaleX: 1, nudgeX: 0, nudgeY: 0, clamped: false });
   const appliedRef = useRef({ scale: 1, scaleX: 1, nudgeX: 0, nudgeY: 0 });
 
@@ -375,7 +442,7 @@ function VipItemSafeGuard({
           if (projL < safeL) nextNudgeX = Math.round(safeL - projL);
           else if (projR > safeR) nextNudgeX = Math.round(safeR - projR);
         }
-        if (projB - projT <= safeB - safeT) {
+        if (!progCtx.active && projB - projT <= safeB - safeT) {
           if (projT < safeT) nextNudgeY = Math.round(safeT - projT);
           else if (projB > safeB) nextNudgeY = Math.round(safeB - projB);
         }
@@ -412,12 +479,13 @@ function VipItemSafeGuard({
       cancelAnimationFrame(raf);
       ro?.disconnect();
     };
-  }, [signature, widthPct, opticalFitEnabled, autoSafeGuard]);
+  }, [signature, widthPct, opticalFitEnabled, autoSafeGuard, progCtx.active]);
 
   const userTransform = outerStyle?.transform;
+  const pushStr = progressivePushYPx !== 0 ? `translateY(${progressivePushYPx}px)` : '';
   const nudgeStr =
     guard.nudgeX !== 0 || guard.nudgeY !== 0 ? `translate(${guard.nudgeX}px, ${guard.nudgeY}px)` : '';
-  const combinedOuterTransform = [nudgeStr, userTransform].filter(Boolean).join(' ') || undefined;
+  const combinedOuterTransform = [pushStr, nudgeStr, userTransform].filter(Boolean).join(' ') || undefined;
 
   const fitTransforms: string[] = [];
   if (guard.scale < 0.996) fitTransforms.push(`scale(${guard.scale})`);
@@ -431,6 +499,7 @@ function VipItemSafeGuard({
       data-vip-item={itemId}
       data-vip-clamped={guard.clamped ? 'true' : undefined}
       data-vip-progressive-dim={isProgressiveDimmed ? 'true' : undefined}
+      data-vip-progressive-push={progressivePushYPx > 0 ? String(progressivePushYPx) : undefined}
       className={`${fullWidthOuter ? 'flex w-full' : 'inline-flex'} items-center justify-center ${outerClassName}`}
       style={{
         ...outerStyle,
@@ -439,7 +508,7 @@ function VipItemSafeGuard({
         opacity: isProgressiveDimmed ? 0.44 : outerStyle?.opacity,
         filter: isProgressiveDimmed ? 'saturate(0.72)' : outerStyle?.filter,
         transition: isProgressiveDimmed
-          ? 'opacity 320ms ease, filter 320ms ease, transform 320ms ease'
+          ? 'opacity 320ms ease, filter 320ms ease'
           : outerStyle?.transition,
       }}
     >
@@ -631,17 +700,18 @@ export function VipFourThemeStage({
 
   const disableGlobalAutoShrink = isManualSizing || hasPerItemTransform || !autoSafeGuard;
 
+  const minProgGapPx = Math.max(10, Math.round(22 * scale));
   const wrap = (children: React.ReactNode, backdrop?: React.ReactNode) => (
-    <VipProgressiveContext.Provider value={Boolean(progressiveMode)}>
-      <VipAutoFitBox
-        signature={fitSignature}
-        offsetYPx={offsetYPx}
-        disableAutoShrink={disableGlobalAutoShrink}
-        backdrop={backdrop}
-      >
-        {children}
-      </VipAutoFitBox>
-    </VipProgressiveContext.Provider>
+    <VipAutoFitBox
+      signature={`${fitSignature}|${progressiveMode ? 'prog1' : 'prog0'}`}
+      offsetYPx={offsetYPx}
+      disableAutoShrink={disableGlobalAutoShrink}
+      progressiveMode={Boolean(progressiveMode)}
+      minProgressiveGapPx={minProgGapPx}
+      backdrop={backdrop}
+    >
+      {children}
+    </VipAutoFitBox>
   );
 
   // ── VIP 1: Ribbon Brush ───────────────────────────────────────────────────

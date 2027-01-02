@@ -165,3 +165,69 @@ export function sanitizeSectionLayouts(
 
   return hasAny ? out : undefined;
 }
+
+/**
+ * Sample worship slides per song section used by the Unified Visual Editor quick-preview bar
+ * so operators can preview Bait, Reff, Pre-Chorus, Bridge, Intro, and Ending layouts instantly.
+ */
+export const SECTION_PREVIEW_SAMPLES: Record<SongSectionLayoutKey, SlideContent> = {
+  intro: {
+    id: 'section-preview-intro',
+    label: 'Intro',
+    sectionType: 'verse',
+    text: 'Smua baik\nSungguh teramat baik',
+    lines: ['Smua baik', 'Sungguh teramat baik'],
+  },
+  verse: {
+    id: 'section-preview-verse',
+    label: 'Bait 1',
+    sectionType: 'verse',
+    text: 'Dari semula tlah Kau tetapkan\nHidupku dalam tanganMu dalam rencanaMu Tuhan',
+    lines: ['Dari semula tlah Kau tetapkan', 'Hidupku dalam tanganMu dalam rencanaMu Tuhan'],
+  },
+  pre_chorus: {
+    id: 'section-preview-pre-chorus',
+    label: 'Pre-Chorus',
+    sectionType: 'pre-chorus',
+    text: 'Rencana indah tlah Kau siapkan\nBagi masa depanku yang penuh harapan',
+    lines: ['Rencana indah tlah Kau siapkan', 'Bagi masa depanku yang penuh harapan'],
+  },
+  chorus: {
+    id: 'section-preview-chorus',
+    label: 'Reff / Chorus',
+    sectionType: 'chorus',
+    text: 'Smua baik.. Smua baik..\nSegala yang tlah Kau perbuat di dalam hidupku',
+    lines: ['Smua baik.. Smua baik..', 'Segala yang tlah Kau perbuat di dalam hidupku'],
+  },
+  bridge: {
+    id: 'section-preview-bridge',
+    label: 'Bridge',
+    sectionType: 'bridge',
+    text: 'Smua baik... sungguh teramat baik\nKau jadikan hidupku berarti',
+    lines: ['Smua baik... sungguh teramat baik', 'Kau jadikan hidupku berarti'],
+  },
+  ending: {
+    id: 'section-preview-ending',
+    label: 'Ending / Outro',
+    sectionType: 'outro',
+    text: 'Kau jadikan hidupku berarti\nSungguh teramat baik',
+    lines: ['Kau jadikan hidupku berarti', 'Sungguh teramat baik'],
+  },
+};
+
+/**
+ * Returns true when navigating between two slides crosses into a different song section
+ * (e.g. Bait 1 -> Reff, or Reff -> Bridge), enabling smooth section-aware transitions.
+ */
+export function detectSectionChanged(
+  prevSlide?: SlideContent | null,
+  nextSlide?: SlideContent | null
+): boolean {
+  if (!prevSlide || !nextSlide) return false;
+  if (prevSlide.id === nextSlide.id) return false;
+  const prevKey = detectSlideSectionKey(prevSlide);
+  const nextKey = detectSlideSectionKey(nextSlide);
+  if (!prevKey || !nextKey) return false;
+  return prevKey !== nextKey;
+}
+

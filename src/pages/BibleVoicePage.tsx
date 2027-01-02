@@ -37,7 +37,9 @@ export function BibleVoicePage() {
   const { sendPlaylistItemToPreview, sendItemDirectlyToLive, addToPlaylist, settings, notify } = useWorshipStore();
 
   const [versions, setVersions] = useState<BibleVersion[]>([]);
-  const [selectedVersionId, setSelectedVersionId] = useState('tb-id');
+  const [selectedVersionId, setSelectedVersionId] = useState(
+    () => settings.bible?.defaultVersionId || 'tb-id'
+  );
   const [testamentFilter, setTestamentFilter] = useState<'ALL' | 'OT' | 'NT'>('ALL');
   const [selectedBook, setSelectedBook] = useState('Yohanes');
   const [selectedChapter, setSelectedChapter] = useState(3);
@@ -87,9 +89,10 @@ export function BibleVoicePage() {
   const loadVersions = useCallback(async () => {
     const list = await api.getBibleVersions();
     setVersions(list);
-    const def = list.find((v) => v.isDefault) ?? list[0];
+    const preferred = list.find((v) => v.id === settings.bible?.defaultVersionId);
+    const def = preferred ?? list.find((v) => v.isDefault) ?? list[0];
     if (def) setSelectedVersionId((prev) => (list.some((v) => v.id === prev) ? prev : def.id));
-  }, []);
+  }, [settings.bible?.defaultVersionId]);
 
   const refreshHistory = useCallback(() => {
     void api.getBibleHistory().then(setHistory).catch(() => {});

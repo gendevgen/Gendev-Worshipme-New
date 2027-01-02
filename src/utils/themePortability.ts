@@ -309,6 +309,11 @@ function sanitizeTypographyForImport(raw: unknown): TypographyConfig {
     } else if (key === 'sectionLayouts') {
       const cleanedSections = sanitizeSectionLayouts(val);
       if (cleanedSections) extraTypProps[key] = cleanedSections;
+    } else if (
+      key === 'sectionTransition' &&
+      (val === 'none' || val === 'fade' || val === 'slide' || val === 'zoom')
+    ) {
+      extraTypProps[key] = val;
     } else if (key === 'backgroundPosition' && typeof val === 'string' && val.trim()) {
       extraTypProps[key] = val.trim().slice(0, 64);
     } else if (

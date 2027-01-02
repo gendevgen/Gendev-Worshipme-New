@@ -8,6 +8,7 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
   ExternalLink,
   FolderCheck,
@@ -58,7 +59,7 @@ import {
   preloadThemeAssets,
   type ThemeCategoryFilterId,
 } from '@/src/utils/themeAssetPreloader';
-import { isVipFourTheme } from '@/src/utils/vipFourThemes';
+import { isVipFourEffect, isVipFourTheme } from '@/src/utils/vipFourThemes';
 import {
   buildBibleThemePreviewGradient,
   DEFAULT_BIBLE_TYPOGRAPHY,
@@ -136,6 +137,17 @@ const SAMPLE_BIBLE_SLIDES = [
     bibleVersion: 'TB',
   },
   SAMPLE_BIBLE_SLIDE,
+  {
+    id: 'settings-bible-preview-very-long',
+    label: 'Mazmur 23:1-4',
+    sectionType: 'scripture' as const,
+    text: 'Sekalipun aku berjalan dalam lembah kekelaman, aku tidak takut bahaya, sebab Engkau besertaku; gada-Mu dan tongkat-Mu, itulah yang menghibur aku. Engkau menyediakan hidangan bagiku di hadapan lawanku, Engkau mengurapi kepalaku dengan minyak; pialaku penuh melimpah.',
+    lines: [
+      'Sekalipun aku berjalan dalam lembah kekelaman, aku tidak takut bahaya, sebab Engkau besertaku; gada-Mu dan tongkat-Mu, itulah yang menghibur aku. Engkau menyediakan hidangan bagiku di hadapan lawanku, Engkau mengurapi kepalaku dengan minyak; pialaku penuh melimpah.',
+    ],
+    reference: 'Mazmur 23:4-5',
+    bibleVersion: 'TB',
+  },
 ];
 
 export function SettingsPage() {
@@ -173,7 +185,7 @@ export function SettingsPage() {
   const [projectorOpen, setProjectorOpen] = useState(false);
   const [songAnimNonce, setSongAnimNonce] = useState(0);
   const [bibleAnimNonce, setBibleAnimNonce] = useState(0);
-  const [bibleSampleIdx, setBibleSampleIdx] = useState<0 | 1>(1);
+  const [bibleSampleIdx, setBibleSampleIdx] = useState<0 | 1 | 2>(1);
   const [themeCategoryFilter, setThemeCategoryFilter] = useState<ThemeCategoryFilterId>('all');
   const [visualEditorOpen, setVisualEditorOpen] = useState(false);
   const [editorMediaItems, setEditorMediaItems] = useState<MediaItem[]>([]);
@@ -280,11 +292,15 @@ export function SettingsPage() {
   };
 
   const patchDefaultTypography = (patch: Partial<TypographyConfig>) => {
-    const nextTyp = { ...draft.typography, ...patch };
+    const normalizedPatch: Partial<TypographyConfig> =
+      patch.uppercaseLyrics !== undefined && patch.textTransform === undefined
+        ? { ...patch, textTransform: patch.uppercaseLyrics ? 'uppercase' : 'none' }
+        : patch;
+    const nextTyp = { ...draft.typography, ...normalizedPatch };
     const nextDraft = { ...draft, typography: nextTyp };
     setDraft(nextDraft);
     if (autoSaveEnabled) {
-      void updateGlobalTypography(patch, { syncLive: true });
+      void updateGlobalTypography(normalizedPatch, { syncLive: true });
     }
   };
 
@@ -416,6 +432,54 @@ export function SettingsPage() {
       notify('Backup ringkas (.json) berhasil diunduh.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gagal mengekspor backup JSON.';
+      setBackupError(msg);
+      notify(msg);
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleExportChurchPresetJson = () => {
+    setBackupBusy(true);
+    setBackupError(null);
+    try {
+      const presetPayload = {
+        format: 'gendev_worshipme_church_preset',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        appVersion: draft.updates.currentVersion,
+        settings: {
+          general: {
+            churchName: draft.general.churchName,
+            lowSpecMode: draft.general.lowSpecMode,
+            pausePreviewWhenLive: draft.general.pausePreviewWhenLive,
+            autoSaveEnabled: draft.general.autoSaveEnabled,
+            autoSaveIntervalSec: draft.general.autoSaveIntervalSec,
+            crashRecoveryEnabled: draft.general.crashRecoveryEnabled,
+            installationProfile: draft.general.installationProfile,
+          },
+          appearance: draft.appearance,
+          logo: draft.logo,
+          defaultThemeId: draft.defaultThemeId,
+          typography: draft.typography,
+          bibleTypography: draft.bibleTypography,
+          customThemes: draft.customThemes || [],
+          customBibleThemes: draft.customBibleThemes || [],
+          bible: draft.bible,
+        },
+        clientState: {
+          gendev_full_settings_v2: JSON.stringify(draft),
+          gendev_saved_typography_v1: JSON.stringify(draft.typography),
+        },
+      };
+      const blob = new Blob([JSON.stringify(presetPayload, null, 2)], { type: 'application/json' });
+      triggerBlobDownload(
+        blob,
+        `preset-gereja-gendev-${new Date().toISOString().slice(0, 10)}.json`
+      );
+      notify('Preset Gereja (.json) berhasil diunduh — mencakup tema, layout bagian, Alkitab, dan logo.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal mengekspor Preset Gereja.';
       setBackupError(msg);
       notify(msg);
     } finally {
@@ -917,12 +981,19 @@ export function SettingsPage() {
                   onValueChange={([v]) =>
                     patchDefaultTypography({
                       autoFitFullScreen: false,
+                      autoFitMode: 'fixed',
+                      textScalingMode: 'fixed',
                       maxFontSize: v,
                       manualFontSize: v,
                       lockFontSize: true,
                     })
                   }
                 />
+                {draft.typography.autoFitFullScreen && (
+                  <p className="text-[10px] text-amber-200/80">
+                    Mode Penuh Layar aktif — ukuran manual dan kunci font otomatis tidak digunakan hingga Anda menggeser slider ini.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -981,6 +1052,12 @@ export function SettingsPage() {
                 </div>
               </div>
 
+              {isVipFourEffect(draft.typography.textEffect) && (
+                <div className="rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-1.5 text-[10px] text-amber-100">
+                  Tema default bertipe <strong>VIP</strong>: font, perataan, bayangan, outline, dan glow mengikuti desain khas VIP. Gunakan <strong>Edit di Editor Visual</strong> untuk mengatur skala, pita warna, dan posisi Baris 1/2.
+                </div>
+              )}
+
               <div className="flex items-center justify-between gap-2">
                 <span className="text-violet-100">Perataan Teks</span>
                 <div className="inline-flex rounded-full border border-violet-400/25 bg-[#0D0822]/80 overflow-hidden p-0.5 gap-0.5">
@@ -1026,8 +1103,17 @@ export function SettingsPage() {
               <label className="flex items-center justify-between">
                 <span className="text-violet-100">Lirik Huruf Kapital (ALL CAPS)</span>
                 <Switch
-                  checked={Boolean(draft.typography.uppercaseLyrics)}
-                  onCheckedChange={(v) => patchDefaultTypography({ uppercaseLyrics: v })}
+                  checked={Boolean(
+                    draft.typography.textTransform
+                      ? draft.typography.textTransform === 'uppercase'
+                      : draft.typography.uppercaseLyrics
+                  )}
+                  onCheckedChange={(v) =>
+                    patchDefaultTypography({
+                      uppercaseLyrics: v,
+                      textTransform: v ? 'uppercase' : 'none',
+                    })
+                  }
                 />
               </label>
 
@@ -1096,8 +1182,8 @@ export function SettingsPage() {
                   scale={0.34}
                 />
               </div>
-              <div className="flex items-center justify-between gap-2 text-[11px] text-violet-200/75">
-                <span>Uji konsistensi ukuran antar ayat:</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-violet-200/75">
+                <span>Uji batas margin antar panjang ayat:</span>
                 <div className="inline-flex rounded-lg border border-violet-400/25 bg-[#0D0822]/90 p-0.5 gap-0.5">
                   <button
                     type="button"
@@ -1106,7 +1192,7 @@ export function SettingsPage() {
                       bibleSampleIdx === 0 ? 'bg-violet-600 text-white' : 'text-violet-200 hover:text-white'
                     }`}
                   >
-                    Ayat Pendek (3:15)
+                    Pendek (3:15)
                   </button>
                   <button
                     type="button"
@@ -1115,7 +1201,16 @@ export function SettingsPage() {
                       bibleSampleIdx === 1 ? 'bg-violet-600 text-white' : 'text-violet-200 hover:text-white'
                     }`}
                   >
-                    Ayat Panjang (3:16)
+                    Sedang (3:16)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBibleSampleIdx(2)}
+                    className={`px-2 py-0.5 rounded-md transition-colors whitespace-nowrap ${
+                      bibleSampleIdx === 2 ? 'bg-violet-600 text-white' : 'text-violet-200 hover:text-white'
+                    }`}
+                  >
+                    Sangat Panjang
                   </button>
                 </div>
               </div>
@@ -1200,24 +1295,53 @@ export function SettingsPage() {
                     >
                       <div>
                         <div
-                          className="h-12 w-full rounded-lg mb-2 border border-white/10 flex flex-col items-center justify-center px-2 overflow-hidden"
+                          className="relative aspect-video w-full rounded-lg mb-2 border border-white/10 flex flex-col items-center justify-center px-2 overflow-hidden bg-slate-950"
                           style={{ background: preset.previewGradient }}
                         >
-                          <span
-                            className="text-[9px] font-bold tracking-wide truncate max-w-full"
-                            style={{ color: preset.config.referenceColor }}
-                          >
-                            Yohanes 3:16
-                          </span>
-                          <span
-                            className="text-[10px] font-semibold truncate max-w-full"
+                          {preset.config.backgroundType === 'image' && preset.config.backgroundUrl && (
+                            <img
+                              src={preset.config.backgroundUrl}
+                              alt=""
+                              loading="lazy"
+                              className="absolute inset-0 w-full h-full object-cover opacity-70 pointer-events-none"
+                            />
+                          )}
+                          <div
+                            className="absolute inset-0 pointer-events-none"
                             style={{
-                              color: preset.config.textColor,
-                              fontFamily: `"${preset.config.fontFamily}", sans-serif`,
+                              backgroundColor: `rgba(4, 7, 15, ${Math.min(
+                                0.85,
+                                Math.max(0.2, preset.config.backgroundOverlayOpacity ?? 0.45)
+                              )})`,
                             }}
-                          >
-                            Karena begitu besar kasih...
-                          </span>
+                          />
+                          <div className="relative z-10 flex flex-col items-center justify-center gap-0.5 w-full text-center">
+                            {preset.config.referencePosition !== 'bottom' && (
+                              <span
+                                className="text-[8px] font-bold tracking-wide truncate max-w-full"
+                                style={{ color: preset.config.referenceColor }}
+                              >
+                                Yohanes 3:16
+                              </span>
+                            )}
+                            <span
+                              className="text-[10px] font-semibold leading-tight line-clamp-2 max-w-full"
+                              style={{
+                                color: preset.config.textColor,
+                                fontFamily: `"${preset.config.fontFamily}", sans-serif`,
+                              }}
+                            >
+                              Karena begitu besar kasih Allah...
+                            </span>
+                            {preset.config.referencePosition === 'bottom' && (
+                              <span
+                                className="text-[8px] font-bold tracking-wide truncate max-w-full"
+                                style={{ color: preset.config.referenceColor }}
+                              >
+                                Yohanes 3:16
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <div className="flex items-center justify-between gap-1.5">
                           <span className="font-semibold text-white truncate">{preset.name}</span>
@@ -1253,6 +1377,27 @@ export function SettingsPage() {
                           <Pencil className="h-3 w-3" /> Edit Tema
                         </button>
                         <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const newId = `bible-custom-${Date.now()}`;
+                              const dup: BibleThemePreset = {
+                                id: newId,
+                                name: `${preset.name} (Salinan)`,
+                                description: preset.description,
+                                isBuiltIn: false,
+                                previewGradient: preset.previewGradient,
+                                config: { ...preset.config, themeId: newId },
+                              };
+                              void saveBibleTheme(dup, true);
+                              setDraft((prev) => ({ ...prev, bibleTypography: dup.config }));
+                              notify(`Tema Alkitab "${preset.name}" berhasil diduplikat.`);
+                            }}
+                            className="inline-flex items-center gap-1 text-violet-200/80 hover:text-white whitespace-nowrap"
+                            title="Duplikat tema Alkitab ini"
+                          >
+                            <Copy className="h-3 w-3" /> Duplikat
+                          </button>
                           {isOverriddenBuiltIn && (
                             <button
                               type="button"
@@ -1651,10 +1796,34 @@ export function SettingsPage() {
               </div>
 
               <div>
-                <label className="text-violet-200/75 block mb-1 tabular-nums">
-                  Margin Tepi Layar (Lebar Area Teks):{' '}
-                  <span className="text-white font-semibold">{activeBibleTyp.safeAreaPaddingPct ?? 5}%</span>
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-violet-200/75 tabular-nums">
+                    Margin Aman Ayat:{' '}
+                    <span className="text-white font-semibold">{activeBibleTyp.safeAreaPaddingPct ?? 5}%</span>
+                  </label>
+                  <div className="inline-flex rounded-md border border-violet-400/25 bg-[#0D0822] p-0.5 gap-0.5">
+                    {(
+                      [
+                        [4, 'Rapat'],
+                        [6, 'Standar'],
+                        [10, 'Lega'],
+                      ] as const
+                    ).map(([pct, label]) => (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => patchBibleTyp({ safeAreaPaddingPct: pct })}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                          (activeBibleTyp.safeAreaPaddingPct ?? 5) === pct
+                            ? 'bg-violet-600 text-white'
+                            : 'text-violet-200/75 hover:text-white'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <Slider
                   value={[activeBibleTyp.safeAreaPaddingPct ?? 5]}
                   min={2}
@@ -1773,6 +1942,32 @@ export function SettingsPage() {
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-violet-100">Posisi Vertikal Ayat</span>
+                <div className="inline-flex rounded-lg border border-violet-400/25 bg-[#0D0822]/85 overflow-hidden">
+                  {(
+                    [
+                      ['top', 'Atas'],
+                      ['middle', 'Tengah'],
+                      ['bottom', 'Bawah'],
+                    ] as const
+                  ).map(([va, label]) => (
+                    <button
+                      key={va}
+                      type="button"
+                      onClick={() => patchBibleTyp({ verticalAlign: va })}
+                      className={`h-8 px-2.5 text-[11px] font-medium cursor-pointer transition-colors ${
+                        (activeBibleTyp.verticalAlign || 'middle') === va
+                          ? 'gw-pill-active text-white'
+                          : 'text-violet-200/75 hover:text-white'
+                      }`}
+                    >
+                      {label}
                     </button>
                   ))}
                 </div>
@@ -2012,9 +2207,34 @@ export function SettingsPage() {
                   }
                   className={selectCls}
                 >
-                  <option value="minimal" className="bg-[#140E2C]">Minimal Installation (Ringan, tanpa model AI lokal)</option>
-                  <option value="standard" className="bg-[#140E2C]">Standard Installation (Direkomendasikan)</option>
-                  <option value="full" className="bg-[#140E2C]">Full Installation (Lengkap)</option>
+                  <option value="minimal" className="bg-[#140E2C]">Minimal (Hemat RAM, tanpa preload tema otomatis)</option>
+                  <option value="standard" className="bg-[#140E2C]">Standard (Direkomendasikan)</option>
+                  <option value="full" className="bg-[#140E2C]">Full (Preload tema &amp; aset penuh)</option>
+                </select>
+                <p className="text-[10px] text-violet-200/55 mt-1">
+                  Profil Minimal otomatis menonaktifkan preload tema latar belakang agar RAM lebih lega.
+                </p>
+              </div>
+
+              <div>
+                <label className="text-xs text-violet-200/75">Interval Auto-Save Presentasi</label>
+                <select
+                  value={draft.general.autoSaveIntervalSec || 15}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      general: {
+                        ...draft.general,
+                        autoSaveIntervalSec: Number(e.target.value),
+                      },
+                    })
+                  }
+                  className={selectCls}
+                >
+                  <option value={15} className="bg-[#140E2C]">Setiap 15 detik (Direkomendasikan)</option>
+                  <option value={30} className="bg-[#140E2C]">Setiap 30 detik</option>
+                  <option value={60} className="bg-[#140E2C]">Setiap 60 detik</option>
+                  <option value={120} className="bg-[#140E2C]">Setiap 2 menit</option>
                 </select>
               </div>
 
@@ -2026,8 +2246,28 @@ export function SettingsPage() {
                 />
               </label>
 
-              <label className="flex items-center justify-between">
-                <span className="text-xs text-violet-100">Crash Recovery &amp; Auto-Save Presentasi</span>
+              <label className="flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs text-violet-100 block">Mode Hemat GPU Saat Proyektor Aktif</span>
+                  <span className="text-[10px] text-violet-200/60">
+                    Menjeda animasi thumbnail galeri &amp; latar preview utama di konsol saat layar HDMI proyektor menyala
+                  </span>
+                </div>
+                <Switch
+                  checked={Boolean(draft.general.pausePreviewWhenLive)}
+                  onCheckedChange={(v) =>
+                    setDraft({ ...draft, general: { ...draft.general, pausePreviewWhenLive: v } })
+                  }
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs text-violet-100 block">Simpan Cadangan Pemulihan Lokal</span>
+                  <span className="text-[10px] text-violet-200/60">
+                    Menyimpan salinan pengaturan ke penyimpanan lokal browser saat Auto-Save berjalan
+                  </span>
+                </div>
                 <Switch
                   checked={draft.general.crashRecoveryEnabled}
                   onCheckedChange={(v) =>
@@ -2157,19 +2397,19 @@ export function SettingsPage() {
                 </div>
 
                 <div className="flex items-center justify-between gap-3 pt-2 border-t" style={{ borderColor: 'var(--gw-border-soft)' }}>
-                  <span className="text-xs text-violet-100">Bahasa Antarmuka</span>
+                  <div>
+                    <span className="text-xs text-violet-100 block">Bahasa Antarmuka</span>
+                    <span className="text-[10px] text-violet-200/55">
+                      Saat ini hanya Bahasa Indonesia yang tersedia penuh
+                    </span>
+                  </div>
                   <select
-                    value={draft.appearance.language}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        appearance: { ...draft.appearance, language: e.target.value as 'id' | 'en' },
-                      })
-                    }
-                    className={inlineSelectCls}
+                    value="id"
+                    disabled
+                    className={`${inlineSelectCls} opacity-80 cursor-not-allowed`}
                   >
-                    <option value="id" className="bg-[#140E2C]">Bahasa Indonesia</option>
-                    <option value="en" className="bg-[#140E2C]">English</option>
+                    <option value="id" className="bg-[#140E2C]">Bahasa Indonesia (Aktif)</option>
+                    <option value="en" className="bg-[#140E2C]">English (Segera hadir)</option>
                   </select>
                 </div>
               </CardContent>
@@ -2524,67 +2764,56 @@ export function SettingsPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Default Typography &amp; Dynamic Lyrics</CardTitle>
+              <CardTitle>Ringkasan Tema &amp; Teks Default</CardTitle>
+              <CardDescription>
+                Pengaturan mode baris, kebijakan teks panjang, dan huruf kapital dipusatkan di tab <strong>Tema &amp; Teks Default</strong> agar selalu sinkron dengan Auto-Save dan layar Live.
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-violet-200/75">Mode Default</label>
-                  <select
-                    value={draft.typography.displayMode}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        typography: {
-                          ...draft.typography,
-                          displayMode: e.target.value as AppSettings['typography']['displayMode'],
-                        },
-                      })
-                    }
-                    className={selectCls}
-                  >
-                    <option value="single_line" className="bg-[#140E2C]">1 Baris Besar (EasyWorship Default)</option>
-                    <option value="double_line" className="bg-[#140E2C]">2 Baris (Double Line)</option>
-                    <option value="two_words_progressive" className="bg-[#140E2C]">2 Kata/Baris + 2 Baris Progresif</option>
-                    <option value="progressive" className="bg-[#140E2C]">Progresif 2-Baris</option>
-                    <option value="paragraph" className="bg-[#140E2C]">Paragraf</option>
-                  </select>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="rounded-lg border border-violet-400/20 bg-[#0D0822]/75 px-3 py-2">
+                  <div className="text-[10px] text-violet-200/60">Mode Lirik</div>
+                  <div className="font-semibold text-violet-100 mt-0.5 truncate">
+                    {draft.typography.displayMode === 'single_line'
+                      ? '1 Baris Besar'
+                      : draft.typography.displayMode === 'double_line'
+                      ? '2 Baris'
+                      : draft.typography.displayMode === 'two_words_progressive'
+                      ? '2 Kata Progresif'
+                      : draft.typography.displayMode === 'progressive'
+                      ? 'Progresif 2-Baris'
+                      : 'Paragraf'}
+                  </div>
                 </div>
-
-                <div>
-                  <label className="text-violet-200/75">Kebijakan Teks Panjang</label>
-                  <select
-                    value={draft.typography.longTextPolicy}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        typography: {
-                          ...draft.typography,
-                          longTextPolicy: e.target.value as AppSettings['typography']['longTextPolicy'],
-                        },
-                      })
-                    }
-                    className={selectCls}
-                  >
-                    <option value="shrink_then_split" className="bg-[#140E2C]">Kecilkan Proporsional lalu Pecah Slide</option>
-                    <option value="auto_split" className="bg-[#140E2C]">Pecah Slide Otomatis Tanpa Memotong Kata</option>
-                    <option value="wrap_two_lines" className="bg-[#140E2C]">Bungkus Maksimal 2 Baris</option>
-                  </select>
+                <div className="rounded-lg border border-violet-400/20 bg-[#0D0822]/75 px-3 py-2">
+                  <div className="text-[10px] text-violet-200/60">Teks Panjang</div>
+                  <div className="font-semibold text-violet-100 mt-0.5 truncate">
+                    {draft.typography.longTextPolicy === 'auto_split'
+                      ? 'Pecah Otomatis'
+                      : draft.typography.longTextPolicy === 'wrap_two_lines'
+                      ? 'Bungkus 2 Baris'
+                      : 'Kecilkan lalu Pecah'}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-violet-400/20 bg-[#0D0822]/75 px-3 py-2">
+                  <div className="text-[10px] text-violet-200/60">Huruf Kapital</div>
+                  <div className="font-semibold text-violet-100 mt-0.5">
+                    {(draft.typography.textTransform
+                      ? draft.typography.textTransform === 'uppercase'
+                      : draft.typography.uppercaseLyrics)
+                      ? 'ALL CAPS Aktif'
+                      : 'Sesuai Teks Asli'}
+                  </div>
                 </div>
               </div>
-
-              <label className="flex items-center justify-between pt-2">
-                <span className="text-violet-100">Lirik Huruf Kapital Semua (ALL CAPS)</span>
-                <Switch
-                  checked={Boolean(draft.typography.uppercaseLyrics)}
-                  onCheckedChange={(v) =>
-                    setDraft({
-                      ...draft,
-                      typography: { ...draft.typography, uppercaseLyrics: v },
-                    })
-                  }
-                />
-              </label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setActiveSection('theme_text')}
+              >
+                Buka Tema &amp; Teks Default
+              </Button>
             </CardContent>
           </Card>
         </div>
@@ -2945,9 +3174,9 @@ export function SettingsPage() {
 
               <label className="flex items-center justify-between rounded-xl border border-violet-400/20 bg-[#0D0822]/85 p-3.5 cursor-pointer">
                 <div>
-                  <div className="font-semibold text-white">Akselerasi GPU Video (Hardware Acceleration)</div>
+                  <div className="font-semibold text-white">Akselerasi GPU Video (Compositor Layer)</div>
                   <p className="text-[11px] text-violet-200/70 mt-0.5">
-                    Membantu video HD 1080p dan animasi latar tema berjalan mulus di laptop.
+                    Mengaktifkan akselerasi lapisan grafis pada video latar HD &amp; kanvas slide di browser/aplikasi.
                   </p>
                 </div>
                 <Switch
@@ -2960,9 +3189,9 @@ export function SettingsPage() {
 
               <label className="flex items-center justify-between rounded-xl border border-violet-400/20 bg-[#0D0822]/85 p-3.5 cursor-pointer">
                 <div>
-                  <div className="font-semibold text-white">Simpan Cache Thumbnail Media</div>
+                  <div className="font-semibold text-white">Preload &amp; Cache Aset Tema di Latar Belakang</div>
                   <p className="text-[11px] text-violet-200/70 mt-0.5">
-                    Mempercepat pembukaan daftar tema video &amp; tab Media Library.
+                    Mempercepat perpindahan tema di galeri &amp; playlist. Matikan jika ingin menghemat memori browser.
                   </p>
                 </div>
                 <Switch
@@ -2983,83 +3212,135 @@ export function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle>Network &amp; Stage Display LAN Server</CardTitle>
+              <CardDescription>
+                Server web untuk Remote HP dan Stage Display dikelola otomatis oleh aplikasi pada port aktif saat ini.
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
+              <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-emerald-100">
+                Status server Stage Display &amp; Remote mengikuti host aplikasi aktif — tidak perlu restart port manual.
+              </div>
               <label className="flex items-center justify-between">
-                <span className="text-violet-100">Aktifkan Stage Display LAN Server (Wi-Fi)</span>
-                <Switch
-                  checked={draft.network.remoteServerEnabled}
-                  onCheckedChange={(v) =>
-                    setDraft({ ...draft, network: { ...draft.network, remoteServerEnabled: v } })
-                  }
-                />
-              </label>
-              <label className="flex items-center justify-between">
-                <span className="text-violet-100">Batasi Hanya Jaringan Lokal (Tidak ke Publik)</span>
+                <span className="text-violet-100">Batasi Hanya Jaringan Lokal (Preferensi)</span>
                 <Switch
                   checked={draft.network.bindLocalOnly}
                   onCheckedChange={(v) => setDraft({ ...draft, network: { ...draft.network, bindLocalOnly: v } })}
                 />
               </label>
-              <div>
-                <label className="text-violet-200/75">Port Server LAN</label>
-                <Input
-                  type="number"
-                  value={draft.network.remotePort}
-                  onChange={(e) =>
-                    setDraft({ ...draft, network: { ...draft.network, remotePort: Number(e.target.value) } })
-                  }
-                  className="mt-1"
-                />
-              </div>
+              <p className="text-[10px] text-violet-200/60">
+                Buka menu <strong>Remote</strong> atau tab <strong>Stage HP</strong> di bar atas untuk melihat alamat URL &amp; QR koneksi perangkat jemaat/tim musik.
+              </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
               <CardTitle>Keyboard Shortcuts</CardTitle>
+              <CardDescription>
+                Atur tombol pintas utama. Pintasan kustom diprioritaskan di atas tombol bawaan (G = Logo, E = Akhiri/Bersihkan).
+              </CardDescription>
             </CardHeader>
-            <CardContent className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <label className="text-violet-200/75">Slide Berikutnya</label>
-                <Input
-                  value={draft.shortcuts.nextSlide}
-                  onChange={(e) =>
-                    setDraft({ ...draft, shortcuts: { ...draft.shortcuts, nextSlide: e.target.value } })
-                  }
-                  className="mt-1"
-                />
+            <CardContent className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-violet-200/75">Slide Berikutnya</label>
+                  <Input
+                    value={draft.shortcuts.nextSlide}
+                    onChange={(e) =>
+                      setDraft({ ...draft, shortcuts: { ...draft.shortcuts, nextSlide: e.target.value } })
+                    }
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-violet-200/75">Slide Sebelumnya</label>
+                  <Input
+                    value={draft.shortcuts.prevSlide}
+                    onChange={(e) =>
+                      setDraft({ ...draft, shortcuts: { ...draft.shortcuts, prevSlide: e.target.value } })
+                    }
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-violet-200/75">Take Live / Kirim ke Proyektor</label>
+                  <Input
+                    value={draft.shortcuts.takeLive}
+                    onChange={(e) =>
+                      setDraft({ ...draft, shortcuts: { ...draft.shortcuts, takeLive: e.target.value } })
+                    }
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-violet-200/75">Kunci Live (Toggle Lock)</label>
+                  <Input
+                    value={draft.shortcuts.toggleLock}
+                    onChange={(e) =>
+                      setDraft({ ...draft, shortcuts: { ...draft.shortcuts, toggleLock: e.target.value } })
+                    }
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-violet-200/75">Black Screen</label>
+                  <Input
+                    value={draft.shortcuts.blackScreen}
+                    onChange={(e) =>
+                      setDraft({ ...draft, shortcuts: { ...draft.shortcuts, blackScreen: e.target.value } })
+                    }
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-violet-200/75">Clear Screen</label>
+                  <Input
+                    value={draft.shortcuts.clearScreen}
+                    onChange={(e) =>
+                      setDraft({ ...draft, shortcuts: { ...draft.shortcuts, clearScreen: e.target.value } })
+                    }
+                    className="mt-1"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="text-violet-200/75">Slide Sebelumnya</label>
-                <Input
-                  value={draft.shortcuts.prevSlide}
-                  onChange={(e) =>
-                    setDraft({ ...draft, shortcuts: { ...draft.shortcuts, prevSlide: e.target.value } })
-                  }
-                  className="mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-violet-200/75">Black Screen</label>
-                <Input
-                  value={draft.shortcuts.blackScreen}
-                  onChange={(e) =>
-                    setDraft({ ...draft, shortcuts: { ...draft.shortcuts, blackScreen: e.target.value } })
-                  }
-                  className="mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-violet-200/75">Clear Screen</label>
-                <Input
-                  value={draft.shortcuts.clearScreen}
-                  onChange={(e) =>
-                    setDraft({ ...draft, shortcuts: { ...draft.shortcuts, clearScreen: e.target.value } })
-                  }
-                  className="mt-1"
-                />
-              </div>
+              {(() => {
+                const entries: Array<[string, string]> = [
+                  ['Slide Berikutnya', draft.shortcuts.nextSlide],
+                  ['Slide Sebelumnya', draft.shortcuts.prevSlide],
+                  ['Take Live', draft.shortcuts.takeLive],
+                  ['Toggle Lock', draft.shortcuts.toggleLock],
+                  ['Black Screen', draft.shortcuts.blackScreen],
+                  ['Clear Screen', draft.shortcuts.clearScreen],
+                ];
+                const seen = new Map<string, string[]>();
+                for (const [label, raw] of entries) {
+                  const norm = (raw || '').trim().toLowerCase();
+                  if (!norm) continue;
+                  const list = seen.get(norm) || [];
+                  list.push(label);
+                  seen.set(norm, list);
+                }
+                const dupes = [...seen.entries()].filter(([, labels]) => labels.length > 1);
+                const reservedHits = entries.filter(([, raw]) => {
+                  const norm = (raw || '').trim().toLowerCase();
+                  return norm === 'g' || norm === 'e';
+                });
+                if (dupes.length === 0 && reservedHits.length === 0) return null;
+                return (
+                  <div className="space-y-1 rounded-lg border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-100">
+                    {dupes.map(([key, labels]) => (
+                      <div key={key}>
+                        Bentrok tombol <strong className="uppercase">{key}</strong>: dipakai oleh {labels.join(' & ')}.
+                      </div>
+                    ))}
+                    {reservedHits.map(([label, raw]) => (
+                      <div key={`${label}-${raw}`}>
+                        Tombol <strong className="uppercase">{raw}</strong> untuk {label} akan menimpa pintasan bawaan layar Logo/Clear.
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
             </CardContent>
           </Card>
         </div>
@@ -3126,7 +3407,8 @@ export function SettingsPage() {
                   <div className="font-semibold text-white">Yang ikut tersimpan di dalam paket migrasi:</div>
                   <ul className="space-y-1 text-[11px] text-violet-200/80 list-disc pl-4">
                     <li>Semua pengaturan aplikasi, monitor, pintasan keyboard, dan Layar Logo (G)</li>
-                    <li>Semua tema kustom, gaya teks default Lagu, Alkitab, dan Jadwal Pelayanan</li>
+                    <li>Semua tema kustom, layout per bagian lagu (Bait/Reff/Bridge), Optical Fit, dan Pagar Margin Aman</li>
+                    <li>Pengaturan Mode Hemat RAM, Mode Hemat GPU, gaya teks Alkitab, dan Jadwal Pelayanan</li>
                     <li>Semua daftar lagu, lirik, slide kustom, cue marker, dan pemetaan tema lagu</li>
                     <li>Playlist aktif (termasuk lirik pendamping video) &amp; semua jadwal ibadah tersimpan</li>
                     <li>Bookmark, riwayat Alkitab, versi Alkitab impor, serta file gambar/video/audio</li>
@@ -3168,6 +3450,15 @@ export function SettingsPage() {
                     onClick={() => void handleExportBackupJson()}
                   >
                     <Download className="h-4 w-4" /> Backup Ringkas (.json)
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={backupBusy}
+                    onClick={handleExportChurchPresetJson}
+                  >
+                    <Palette className="h-4 w-4" /> Simpan Preset Gereja (.json)
                   </Button>
 
                   <Button

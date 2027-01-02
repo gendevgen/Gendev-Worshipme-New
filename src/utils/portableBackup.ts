@@ -60,6 +60,8 @@ export interface PortableBackupSummary {
   hasLogoConfig: boolean;
   hasScheduleTypography: boolean;
   hasMediaLyricsBindings: boolean;
+  hasSectionLayouts?: boolean;
+  hasSafeGuardSettings?: boolean;
 }
 
 export interface PortableBackupManifest {
@@ -203,6 +205,18 @@ export function buildBackupSummary(
     hasLogoConfig: Boolean(effectiveSettings?.logo),
     hasScheduleTypography: Boolean(clientState.gendev_schedule_default_typography_v1),
     hasMediaLyricsBindings: Boolean(clientState.gendev_media_song_bindings_v1),
+    hasSectionLayouts: Boolean(
+      (effectiveSettings?.typography?.sectionLayouts &&
+        Object.keys(effectiveSettings.typography.sectionLayouts).length > 0) ||
+        (Array.isArray(effectiveSettings?.customThemes) &&
+          effectiveSettings.customThemes.some(
+            (th) => th?.typography?.sectionLayouts && Object.keys(th.typography.sectionLayouts).length > 0
+          ))
+    ),
+    hasSafeGuardSettings:
+      effectiveSettings?.typography?.opticalFitEnabled !== undefined ||
+      effectiveSettings?.typography?.autoSafeGuard !== undefined ||
+      effectiveSettings?.general?.pausePreviewWhenLive !== undefined,
   };
 }
 
@@ -877,7 +891,19 @@ export async function restorePortableBackupFile(
               general: { ...authoritativeSettings.general, ...(clientSettingsRaw.general || {}) },
               appearance: { ...authoritativeSettings.appearance, ...(clientSettingsRaw.appearance || {}) },
               display: { ...authoritativeSettings.display, ...(clientSettingsRaw.display || {}) },
-              typography: { ...authoritativeSettings.typography, ...(clientSettingsRaw.typography || {}) },
+              typography: {
+                ...authoritativeSettings.typography,
+                ...(clientSettingsRaw.typography || {}),
+                ...(authoritativeSettings.typography?.sectionLayouts ||
+                clientSettingsRaw.typography?.sectionLayouts
+                  ? {
+                      sectionLayouts: {
+                        ...(authoritativeSettings.typography?.sectionLayouts || {}),
+                        ...(clientSettingsRaw.typography?.sectionLayouts || {}),
+                      },
+                    }
+                  : {}),
+              },
               bibleTypography: {
                 ...(authoritativeSettings.bibleTypography || {}),
                 ...(clientSettingsRaw.bibleTypography || {}),

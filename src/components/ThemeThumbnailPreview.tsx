@@ -57,6 +57,23 @@ export const ThemeThumbnailPreview = React.memo(function ThemeThumbnailPreview({
   const textColor = typ.textColor || '#FFFFFF';
   const accentColor = typ.accentColor || '#FACC15';
   const bandColor = typ.vipBandColor || accentColor;
+  const resolveContrastInk = (bgHex: string, preferredHex: string): string => {
+    const lum = (hex: string): number | null => {
+      const clean = (hex || '').replace('#', '').trim();
+      const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.slice(0, 6);
+      if (!/^[0-9a-fA-F]{6}$/.test(full)) return null;
+      const r = parseInt(full.slice(0, 2), 16) / 255;
+      const g = parseInt(full.slice(2, 4), 16) / 255;
+      const b = parseInt(full.slice(4, 6), 16) / 255;
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const bgL = lum(bgHex);
+    const fgL = lum(preferredHex);
+    if (bgL === null || fgL === null) return preferredHex;
+    if (Math.abs(bgL - fgL) >= 0.35) return preferredHex;
+    return bgL > 0.55 ? '#0F172A' : '#FFFFFF';
+  };
+  const vipPillTextColor = resolveContrastInk(bandColor, textColor);
   const isVideo = theme.backgroundType === 'video';
   const isImage = theme.backgroundType === 'image' && Boolean(theme.backgroundUrl);
   const fontStack = resolveFontStack(typ.fontFamily);
@@ -104,7 +121,7 @@ export const ThemeThumbnailPreview = React.memo(function ThemeThumbnailPreview({
               className="rounded-[2px] px-1.5 py-0.5 leading-none shadow-sm font-bold truncate max-w-full"
               style={{
                 backgroundColor: bandColor,
-                color: textColor,
+                color: vipPillTextColor,
                 fontFamily: fontStack,
                 fontSize: compact ? '7px' : '9px',
                 boxShadow: `0 1px 0 ${accentColor}`,

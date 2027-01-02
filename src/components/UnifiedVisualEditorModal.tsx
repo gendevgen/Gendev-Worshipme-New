@@ -6,6 +6,7 @@ import type {
   MotionEngineConfig,
   SlideContent,
   Song,
+  SongSectionLayoutKey,
   TypographyConfig,
   TypographyStyleId,
   WorshipTheme,
@@ -50,6 +51,10 @@ import {
   type HistoryStack,
 } from '@/src/utils/unifiedEditorAdapter';
 import { preloadThemeAssets } from '@/src/utils/themeAssetPreloader';
+import {
+  SECTION_PREVIEW_SAMPLES,
+  detectSlideSectionKey,
+} from '@/src/utils/sectionLayout';
 import { UnifiedEditorTopBar, type UnifiedEditorMode } from './editor/UnifiedEditorTopBar';
 import {
   UnifiedEditorLeftSidebar,
@@ -123,6 +128,7 @@ export function UnifiedVisualEditorModal({
 
   const [sampleLyrics, setSampleLyrics] = useState(DEFAULT_SAMPLE_LYRICS);
   const [slideIndex, setSlideIndex] = useState(0);
+  const [previewSectionKey, setPreviewSectionKey] = useState<SongSectionLayoutKey | null>(null);
   const [previewResolution, setPreviewResolution] = useState<string>(
     settings.display.projectorResolution || '1920x1080'
   );
@@ -169,6 +175,7 @@ export function UnifiedVisualEditorModal({
     setLeftTab(initialMode === 'song' ? 'content' : isVipFourTheme(t) ? 'assets' : 'layout');
     setHistory(createHistoryStack({ theme: t, motionConfig: mc, song: s }));
     setSlideIndex(0);
+    setPreviewSectionKey(null);
     setIsDirty(false);
     setPreviewOnly(false);
     setLockedLayers({});
@@ -436,7 +443,40 @@ export function UnifiedVisualEditorModal({
   ]);
 
   const safeSlideIdx = Math.min(Math.max(0, slideIndex), Math.max(0, slides.length - 1));
-  const activeSlide = slides[safeSlideIdx] || slides[0];
+  const previewSlideOverride = useMemo<SlideContent | null>(() => {
+    if (!previewSectionKey) return null;
+    const matched = slides.find((s) => detectSlideSectionKey(s) === previewSectionKey);
+    if (matched) return matched;
+    const baseSample = SECTION_PREVIEW_SAMPLES[previewSectionKey];
+    return {
+      ...baseSample,
+      backgroundType: theme.backgroundType,
+      backgroundUrl:
+        theme.backgroundType === 'image' || theme.backgroundType === 'video'
+          ? theme.backgroundUrl
+          : undefined,
+      backgroundColor: theme.backgroundColor,
+      motionPreset: theme.backgroundType === 'motion' ? theme.motionPreset : 'none',
+      motionConfig:
+        theme.backgroundType === 'motion' && isMotionEngine2Preset(theme.motionPreset)
+          ? motionConfig
+          : undefined,
+      customMotionPalette:
+        theme.backgroundType === 'motion' && !isMotionEngine2Preset(theme.motionPreset)
+          ? theme.customMotionPalette
+          : undefined,
+    };
+  }, [
+    previewSectionKey,
+    slides,
+    theme.backgroundType,
+    theme.backgroundUrl,
+    theme.backgroundColor,
+    theme.motionPreset,
+    theme.customMotionPalette,
+    motionConfig,
+  ]);
+  const activeSlide = previewSlideOverride || slides[safeSlideIdx] || slides[0];
 
   const computedLayout = useMemo(() => {
     if (!activeSlide) {
@@ -923,7 +963,10 @@ export function UnifiedVisualEditorModal({
           motionConfig={motionConfig}
           slides={slides}
           slideIndex={safeSlideIdx}
-          onSlideIndexChange={setSlideIndex}
+          onSlideIndexChange={(nextIdx) => {
+            setPreviewSectionKey(null);
+            setSlideIndex(nextIdx);
+          }}
           previewResolution={previewResolution}
           onResolutionChange={setPreviewResolution}
           designDims={designDims}
@@ -945,6 +988,12 @@ export function UnifiedVisualEditorModal({
           onCommitHistorySnapshot={handleCommitHistorySnapshot}
           onFitToMargin={handleFitToMargin}
           onSmartSplitLyrics={handleSmartSplitLyrics}
+          previewSectionKey={previewSectionKey}
+          previewSlideOverride={previewSlideOverride}
+          onPreviewSectionChange={(nextKey) => {
+            setPreviewSectionKey(nextKey);
+            setAnimNonce((n) => n + 1);
+          }}
         />
 
         {!previewOnly && (
@@ -952,6 +1001,7 @@ export function UnifiedVisualEditorModal({
             theme={theme}
             motionConfig={motionConfig}
             activeSlide={activeSlide}
+            previewSectionKey={previewSectionKey}
             selectedLayers={selectedLayers}
             onSelectLayer={handleSelectLayer}
             onUpdateTheme={handleUpdateTheme}

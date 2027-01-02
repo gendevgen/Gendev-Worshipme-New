@@ -105,6 +105,7 @@ interface UnifiedEditorRightInspectorProps {
   theme: WorshipTheme;
   motionConfig: MotionEngineConfig;
   activeSlide?: SlideContent | null;
+  previewSectionKey?: SongSectionLayoutKey | null;
   selectedLayers?: UnifiedLayerId[];
   onSelectLayer?: (layer: UnifiedLayerId, multi?: boolean) => void;
   onUpdateTheme: (patch: Partial<WorshipTheme>, recordHistory?: boolean) => void;
@@ -122,6 +123,7 @@ export function UnifiedEditorRightInspector({
   theme,
   motionConfig,
   activeSlide = null,
+  previewSectionKey = null,
   selectedLayers = [],
   onSelectLayer,
   onUpdateTheme,
@@ -144,6 +146,11 @@ export function UnifiedEditorRightInspector({
     advanced: false,
   });
   const [editingSectionKey, setEditingSectionKey] = useState<SongSectionLayoutKey>('chorus');
+  React.useEffect(() => {
+    if (previewSectionKey) {
+      setEditingSectionKey(previewSectionKey);
+    }
+  }, [previewSectionKey]);
   const detectedSectionKey = detectSlideSectionKey(activeSlide);
   const [fontPickerOpen, setFontPickerOpen] = useState(false);
   const [fontSearch, setFontSearch] = useState('');
@@ -914,6 +921,29 @@ export function UnifiedEditorRightInspector({
                 </div>
               );
             })()}
+
+            <label className="block space-y-1 pt-1 border-t border-slate-800/80">
+              <span className="text-[10px] text-slate-400">Transisi Saat Pindah Bagian (mis. Bait → Reff)</span>
+              <select
+                value={typ.sectionTransition || ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  onUpdateTypography({
+                    sectionTransition:
+                      val === 'none' || val === 'fade' || val === 'slide' || val === 'zoom'
+                        ? val
+                        : undefined,
+                  });
+                }}
+                className="w-full h-7 rounded border border-slate-700 bg-slate-900 px-2 text-[11px] text-slate-100 outline-none focus:border-indigo-500"
+              >
+                <option value="">Ikuti Animasi Tema</option>
+                <option value="fade">Fade Halus (Direkomendasikan)</option>
+                <option value="slide">Slide Dinamis</option>
+                <option value="zoom">Zoom Fokus</option>
+                <option value="none">Tanpa Transisi Khusus</option>
+              </select>
+            </label>
           </div>
         )}
       </section>
@@ -960,6 +990,15 @@ export function UnifiedEditorRightInspector({
                   </option>
                 ))}
               </select>
+              {(smartMode === 'fit_screen' ||
+                smartMode === 'fit_width' ||
+                smartMode === 'fit_height' ||
+                typ.textScalingMode === 'fill' ||
+                Boolean(typ.autoFitFullScreen)) && (
+                <p className="text-[10px] text-amber-300/85">
+                  Mode Isi Layar aktif — ukuran manual dan kunci font otomatis dilepas agar teks mengisi layar.
+                </p>
+              )}
             </label>
 
             {/* Exact Font Size Stepper + Slider */}
@@ -1671,9 +1710,6 @@ export function UnifiedEditorRightInspector({
               <label className="block space-y-1">
                 <div className="flex justify-between text-[11px]">
                   <span className="text-slate-400">Transisi Slide</span>
-                  <span className="font-mono tabular-nums text-slate-200">
-                    {typ.transitionDurationMs ?? 240}ms
-                  </span>
                 </div>
                 <select
                   value={typ.transition}
@@ -1689,6 +1725,25 @@ export function UnifiedEditorRightInspector({
                 </select>
               </label>
             </div>
+            <label className="block space-y-1">
+              <div className="flex justify-between text-[11px]">
+                <span className="text-slate-400">Durasi Transisi Slide &amp; Antar-Bagian</span>
+                <span className="font-mono tabular-nums text-slate-200">
+                  {typ.transitionDurationMs ?? 320}ms
+                </span>
+              </div>
+              <input
+                type="range"
+                min={120}
+                max={1200}
+                step={20}
+                value={typ.transitionDurationMs ?? 320}
+                onChange={(e) =>
+                  onUpdateTypography({ transitionDurationMs: Number(e.target.value) })
+                }
+                className="w-full accent-indigo-500"
+              />
+            </label>
           </div>
         )}
       </section>

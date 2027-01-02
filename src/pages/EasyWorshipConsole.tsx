@@ -111,6 +111,11 @@ import {
   type MediaEditorTarget,
 } from '@/src/components/MediaItemEditorModal';
 import { UnifiedVisualEditorModal } from '@/src/components/UnifiedVisualEditorModal';
+import { ThemeThumbnailPreview } from '@/src/components/ThemeThumbnailPreview';
+import {
+  matchesThemeCategoryFilter,
+  preloadThemeAssets,
+} from '@/src/utils/themeAssetPreloader';
 import { getVipPreviewSlide, isVipFourTheme } from '@/src/utils/vipFourThemes';
 import { AiThemeStudioModal } from '@/src/components/AiThemeStudioModal';
 import { LogoConfigModal } from '@/src/components/LogoConfigModal';
@@ -376,6 +381,8 @@ interface ThemeGalleryCardProps {
   isPreviewActive: boolean;
   isOverriddenBuiltIn: boolean;
   lowSpecMode: boolean;
+  preferFastThumb?: boolean;
+  playlistUsageCount?: number;
   onApply: (theme: WorshipTheme, target: 'preview' | 'live') => void;
   onSetDefault: (themeId: string) => void;
   onPickPlaylist: (theme: WorshipTheme) => void;
@@ -394,6 +401,8 @@ const ThemeGalleryCard = React.memo(function ThemeGalleryCard({
   isPreviewActive,
   isOverriddenBuiltIn,
   lowSpecMode,
+  preferFastThumb = false,
+  playlistUsageCount = 0,
   onApply,
   onSetDefault,
   onPickPlaylist,
@@ -443,6 +452,7 @@ const ThemeGalleryCard = React.memo(function ThemeGalleryCard({
       onMouseEnter={() => {
         setIsHovered(true);
         setHoverNonce((n) => n + 1);
+        preloadThemeAssets(t);
       }}
       onMouseLeave={() => setIsHovered(false)}
       title={`Seret kartu tema "${t.name}" ke item Playlist untuk tema khusus Playlist saja`}
@@ -468,21 +478,25 @@ const ThemeGalleryCard = React.memo(function ThemeGalleryCard({
         className="w-full aspect-video min-h-[126px] shrink-0 bg-black relative overflow-hidden cursor-pointer select-none group"
       >
         <div className="w-full h-full pointer-events-none">
-          <SlideCanvas
-            slide={getVipPreviewSlide(t.typography?.textEffect) || THEME_PREVIEW_SLIDE}
-            fallbackBackgroundType={t.backgroundType}
-            fallbackBackgroundUrl={t.backgroundUrl}
-            fallbackMotionPreset={t.motionPreset}
-            fallbackMotionConfig={t.motionConfig}
-            fallbackCustomMotionPalette={t.customMotionPalette}
-            fallbackBackgroundColor={t.backgroundColor}
-            typography={t.typography}
-            animateBackdrop={isHovered && !lowSpecMode}
-            animationNonce={hoverNonce}
-            thumbnailMode={true}
-            lowSpecMode={lowSpecMode}
-            scale={0.14}
-          />
+          {preferFastThumb && !isHovered ? (
+            <ThemeThumbnailPreview theme={t} className="w-full h-full" />
+          ) : (
+            <SlideCanvas
+              slide={getVipPreviewSlide(t.typography?.textEffect) || THEME_PREVIEW_SLIDE}
+              fallbackBackgroundType={t.backgroundType}
+              fallbackBackgroundUrl={t.backgroundUrl}
+              fallbackMotionPreset={t.motionPreset}
+              fallbackMotionConfig={t.motionConfig}
+              fallbackCustomMotionPalette={t.customMotionPalette}
+              fallbackBackgroundColor={t.backgroundColor}
+              typography={t.typography}
+              animateBackdrop={isHovered && !lowSpecMode}
+              animationNonce={hoverNonce}
+              thumbnailMode={true}
+              lowSpecMode={lowSpecMode}
+              scale={0.14}
+            />
+          )}
         </div>
         <div className="absolute top-1.5 left-1.5 flex flex-wrap items-center gap-1 pointer-events-none">
           {isDefault && (
@@ -493,6 +507,11 @@ const ThemeGalleryCard = React.memo(function ThemeGalleryCard({
           {!isDefault && isPreviewActive && (
             <span className="inline-flex items-center gap-1 rounded-md bg-sky-600 px-2 py-0.5 text-[9px] font-bold text-white">
               PREVIEW AKTIF
+            </span>
+          )}
+          {playlistUsageCount > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600/95 px-1.5 py-0.5 text-[9px] font-bold text-white shadow">
+              PLAYLIST · {playlistUsageCount}
             </span>
           )}
           {isVipFourTheme(t) && (
@@ -1022,7 +1041,8 @@ export function EasyWorshipConsole() {
   const [activeTab, setActiveTab] = useState<ResourceTab>('songs');
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'console' | ResourceTab>('console');
   const [mediaSubTab, setMediaSubTab] = useState<'themes' | 'files'>('themes');
-  const [themeFilter, setThemeFilter] = useState<'all' | 'vip' | 'motion' | 'image' | 'video' | 'custom'>('all');
+  const [themeFilter, setThemeFilter] = useState<'all' | 'vip' | 'natal' | 'motion' | 'image' | 'video' | 'classic' | 'custom'>('all');
+  const [themeFastThumbMode, setThemeFastThumbMode] = useState(true);
   const [themeSearchQuery, setThemeSearchQuery] = useState('');
   const [unifiedEditorOpen, setUnifiedEditorOpen] = useState(false);
   const [unifiedEditorMode, setUnifiedEditorMode] = useState<'theme' | 'song'>('theme');
@@ -1162,7 +1182,9 @@ export function EasyWorshipConsole() {
 
   // Bible State
   const [versions, setVersions] = useState<BibleVersion[]>([]);
-  const [selectedVersionId, setSelectedVersionId] = useState('tb-id');
+  const [selectedVersionId, setSelectedVersionId] = useState(
+    () => settings.bible?.defaultVersionId || 'tb-id'
+  );
   const [selectedBook, setSelectedBook] = useState('Yohanes');
   const [selectedChapter, setSelectedChapter] = useState(3);
   const [bibleVerseStart, setBibleVerseStart] = useState('');
@@ -2144,7 +2166,8 @@ export function EasyWorshipConsole() {
       setServices(srvs);
       if (srvs.length > 0) setSelectedServiceId((prev) => prev || srvs[0].id);
       setVersions(vers);
-      const defVer = vers.find((v) => v.isDefault) ?? vers[0];
+      const preferredVer = vers.find((v) => v.id === settings.bible?.defaultVersionId);
+      const defVer = preferredVer ?? vers.find((v) => v.isDefault) ?? vers[0];
       if (defVer) setSelectedVersionId(defVer.id);
       setBookmarks(bms);
       setBibleHistory(hists);
@@ -2152,7 +2175,7 @@ export function EasyWorshipConsole() {
     } catch {
       // ignore
     }
-  }, []);
+  }, [settings.bible?.defaultVersionId]);
 
   useEffect(() => {
     void loadInitialData();
@@ -5420,7 +5443,11 @@ export function EasyWorshipConsole() {
                       logoConfig={settings.logo}
                       churchName={settings.general.churchName}
                       animationNonce={previewAnimNonce}
-                      animateBackdrop={!pauseMonitorAnimations && !settings.general?.lowSpecMode}
+                      animateBackdrop={
+                        !pauseMonitorAnimations &&
+                        !settings.general?.lowSpecMode &&
+                        !(settings.general?.pausePreviewWhenLive && projectorWindowActive)
+                      }
                       scale={0.28}
                       designResolution={activeProjectorDesignRes}
                     />
@@ -7117,9 +7144,20 @@ export function EasyWorshipConsole() {
               </button>
               <button
                 type="button"
-                onClick={() => updateTypography({ uppercaseLyrics: !previewState.typography.uppercaseLyrics })}
+                onClick={() => {
+                  const isUpperNow = previewState.typography.textTransform
+                    ? previewState.typography.textTransform === 'uppercase'
+                    : Boolean(previewState.typography.uppercaseLyrics);
+                  const nextUpper = !isUpperNow;
+                  updateTypography({
+                    uppercaseLyrics: nextUpper,
+                    textTransform: nextUpper ? 'uppercase' : 'none',
+                  });
+                }}
                 className={`h-7 px-2 border-l border-violet-400/20 whitespace-nowrap ${
-                  previewState.typography.uppercaseLyrics
+                  (previewState.typography.textTransform
+                    ? previewState.typography.textTransform === 'uppercase'
+                    : Boolean(previewState.typography.uppercaseLyrics))
                     ? 'bg-violet-600 text-white font-semibold'
                     : 'text-violet-200/80'
                 }`}
@@ -9541,10 +9579,12 @@ export function EasyWorshipConsole() {
                       [
                         ['all', `Semua (${themes.length})`],
                         ['vip', `VIP (${themes.filter((t) => isVipFourTheme(t)).length})`],
+                        ['natal', 'Natal'],
                         ['motion', 'Motion Lyric'],
                         ['image', 'Gambar'],
                         ['video', 'Video'],
-                        ['custom', 'Kustom / Offline'],
+                        ['classic', 'Klasik'],
+                        ['custom', 'Kustom'],
                       ] as const
                     ).map(([fid, label]) => (
                       <button
@@ -9561,24 +9601,38 @@ export function EasyWorshipConsole() {
                       </button>
                     ))}
                   </div>
-                  <div className="relative w-full sm:w-56">
-                    <Search className="h-3.5 w-3.5 text-violet-300/65 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <Input
-                      value={themeSearchQuery}
-                      onChange={(e) => setThemeSearchQuery(e.target.value)}
-                      placeholder="Cari nama tema, font, animasi..."
-                      className="h-7 pl-8 pr-7 text-xs rounded-full"
-                    />
-                    {themeSearchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setThemeSearchQuery('')}
-                        aria-label="Hapus pencarian tema"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-violet-300/60 hover:text-white"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    )}
+                  <div className="flex items-center gap-1.5 w-full sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={() => setThemeFastThumbMode((v) => !v)}
+                      title="Ganti antara Thumbnail Cepat (hemat RAM/GPU) atau Live Canvas"
+                      className={`h-7 px-2.5 rounded-full text-[10px] font-medium whitespace-nowrap border transition-colors cursor-pointer shrink-0 ${
+                        themeFastThumbMode
+                          ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
+                          : 'border-violet-400/25 bg-[#171134] text-violet-200 hover:text-white'
+                      }`}
+                    >
+                      {themeFastThumbMode ? 'Ringkas' : 'Live Card'}
+                    </button>
+                    <div className="relative flex-1 sm:w-52">
+                      <Search className="h-3.5 w-3.5 text-violet-300/65 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Input
+                        value={themeSearchQuery}
+                        onChange={(e) => setThemeSearchQuery(e.target.value)}
+                        placeholder="Cari nama tema, font, animasi..."
+                        className="h-7 pl-8 pr-7 text-xs rounded-full"
+                      />
+                      {themeSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setThemeSearchQuery('')}
+                          aria-label="Hapus pencarian tema"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-violet-300/60 hover:text-white"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -9600,6 +9654,8 @@ export function EasyWorshipConsole() {
                     const visibleThemes = sortWorshipThemesForGallery(
                       themes.filter((t) => {
                         if (themeFilter === 'vip' && !isVipFourTheme(t)) return false;
+                        if (themeFilter === 'natal' && !matchesThemeCategoryFilter(t, 'natal')) return false;
+                        if (themeFilter === 'classic' && !matchesThemeCategoryFilter(t, 'classic')) return false;
                         if (themeFilter === 'motion' && t.backgroundType !== 'motion') return false;
                         if (themeFilter === 'image' && t.backgroundType !== 'image') return false;
                         if (themeFilter === 'video' && t.backgroundType !== 'video') return false;
@@ -9642,6 +9698,22 @@ export function EasyWorshipConsole() {
                     }
 
                     const renderedThemes = visibleThemes.slice(0, themeVisibleCount);
+                    const gpuSaverActive = Boolean(
+                      settings.general?.lowSpecMode ||
+                        (settings.general?.pausePreviewWhenLive && projectorWindowActive)
+                    );
+                    const playlistThemeCounts = new Map<string, number>();
+                    for (const it of playlist) {
+                      if (it.themeId) {
+                        playlistThemeCounts.set(it.themeId, (playlistThemeCounts.get(it.themeId) || 0) + 1);
+                      }
+                      if (it.companionThemeId) {
+                        playlistThemeCounts.set(
+                          it.companionThemeId,
+                          (playlistThemeCounts.get(it.companionThemeId) || 0) + 1
+                        );
+                      }
+                    }
 
                     return (
                       <>
@@ -9660,7 +9732,9 @@ export function EasyWorshipConsole() {
                                 isDefault={isDefault}
                                 isPreviewActive={isPreviewActive}
                                 isOverriddenBuiltIn={isOverriddenBuiltIn}
-                                lowSpecMode={Boolean(settings.general?.lowSpecMode)}
+                                lowSpecMode={gpuSaverActive}
+                                preferFastThumb={themeFastThumbMode || gpuSaverActive}
+                                playlistUsageCount={playlistThemeCounts.get(t.id) || 0}
                                 onApply={handleThemeCardApply}
                                 onSetDefault={handleThemeCardSetDefault}
                                 onPickPlaylist={handleOpenThemePlaylistPicker}

@@ -42,7 +42,7 @@ import {
 } from '@/src/utils/scheduleSlides';
 import { VipFourThemeStage } from '@/src/components/VipFourThemeStage';
 import { isVipFourEffect } from '@/src/utils/vipFourThemes';
-import { resolveEffectiveTypographyForSlide } from '@/src/utils/sectionLayout';
+import { detectSectionChanged, resolveEffectiveTypographyForSlide } from '@/src/utils/sectionLayout';
 import { preloadTypographyFonts } from '@/src/utils/themeAssetPreloader';
 import {
   applyAudioSinkSafe,
@@ -1984,7 +1984,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
       activeLines: rawActive.map(applyCase),
       previewLines: rawPreview.map(applyCase),
     };
-  }, [slide, isTwoWordsProgressive, nextSlideText, typography.uppercaseLyrics]);
+  }, [slide, isTwoWordsProgressive, nextSlideText, typography.uppercaseLyrics, typography.textTransform]);
 
   const progressivePair = useMemo(() => {
     if (!slide) return { activeLine: '', previewLine: '' };
@@ -2004,7 +2004,7 @@ export const SlideCanvas = React.memo(function SlideCanvas({
       activeLine: applyCase(firstLine),
       previewLine: applyCase(previewLine),
     };
-  }, [slide, nextSlideText, typography.uppercaseLyrics]);
+  }, [slide, nextSlideText, typography.uppercaseLyrics, typography.textTransform]);
 
   const displayText = useMemo(() => {
     if (!slide) return '';
@@ -2167,18 +2167,64 @@ export const SlideCanvas = React.memo(function SlideCanvas({
 
   const textAlign = typography.textAlign || 'center';
 
+  const prevSlideRef = React.useRef<SlideContent | null>(slide ?? null);
+  const prevDisplayTextRef = React.useRef<string>(displayText);
+  const [exitGhost, setExitGhost] = React.useState<{
+    key: number;
+    text: string;
+    anim: string;
+    durationMs: number;
+  } | null>(null);
+  const crossedSection = Boolean(
+    !isScriptureSlide &&
+      typography.sectionTransition &&
+      typography.sectionTransition !== 'none' &&
+      detectSectionChanged(prevSlideRef.current, slide)
+  );
+  React.useEffect(() => {
+    const prevSlide = prevSlideRef.current;
+    const prevText = prevDisplayTextRef.current;
+    const exitAnim = typography.textExitAnimation;
+    let clearTimer: number | null = null;
+    if (
+      prevSlide &&
+      slide &&
+      prevSlide.id !== slide.id &&
+      prevText.trim() &&
+      exitAnim &&
+      exitAnim !== 'none' &&
+      !isScriptureSlide &&
+      !thumbnailMode &&
+      !lowSpecMode &&
+      !docLowSpec
+    ) {
+      const durationMs = Math.max(160, Math.min(600, typography.transitionDurationMs ?? 280));
+      setExitGhost({ key: Date.now(), text: prevText, anim: exitAnim, durationMs });
+      clearTimer = window.setTimeout(() => setExitGhost(null), durationMs + 40);
+    }
+    prevSlideRef.current = slide ?? null;
+    prevDisplayTextRef.current = displayText;
+    return () => {
+      if (clearTimer !== null) window.clearTimeout(clearTimer);
+    };
+  }, [slide?.id, slide?.label, slide?.sectionType, displayText, typography.textExitAnimation, typography.transitionDurationMs, isScriptureSlide, thumbnailMode, lowSpecMode, docLowSpec]);
+
   const activeTextAnim = isScriptureSlide ? resolvedBibleTyp.textAnimation : typography.textAnimation;
-  const transitionClass = getTextAnimationClass(
+  const baseTransitionClass = getTextAnimationClass(
     activeTextAnim,
     isScriptureSlide ? 'fade' : typography.transition
   );
-  const rawAnimMs = isScriptureSlide
+  const transitionClass =
+    crossedSection && typography.sectionTransition
+      ? `ew-transition-${typography.sectionTransition}`
+      : baseTransitionClass;
+  const animDurationMs = isScriptureSlide
     ? 520
-    : typography.textAnimationSpeedMs ?? typography.transitionDurationMs ?? 540;
-  const isExpressiveAnim = Boolean(
-    activeTextAnim && activeTextAnim !== 'none' && activeTextAnim !== 'fade'
-  );
-  const animDurationMs = Math.max(isExpressiveAnim ? 520 : 180, Math.min(1800, rawAnimMs));
+    : crossedSection
+    ? Math.max(120, Math.min(1200, typography.transitionDurationMs ?? 320))
+    : activeTextAnim && activeTextAnim !== 'none'
+    ? Math.max(180, Math.min(1800, typography.textAnimationSpeedMs ?? typography.transitionDurationMs ?? 540))
+    : Math.max(120, Math.min(1200, typography.transitionDurationMs ?? 320));
   const motionStyle = typography.motionLyricStyle || 'standard';
   const isKineticMotionLyric =
     !isScriptureSlide &&
@@ -2799,6 +2845,34 @@ export const SlideCanvas = React.memo(function SlideCanvas({
             textAlign: isScriptureSlide ? resolvedBibleTyp.textAlign : textAlign,
           }}
         >
+          {exitGhost && !isScriptureSlide && !thumbnailMode && (
+            <div
+              key={exitGhost.key}
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-[6%] ew-exit-${exitGhost.anim}`}
+              style={
+                {
+                  '--ew-exit-ms': `${exitGhost.durationMs}ms`,
+                  textAlign,
+                  justifyContent,
+                } as React.CSSProperties
+              }
+            >
+              <span
+                className="whitespace-pre-line font-bold max-w-full"
+                style={{
+                  fontFamily: resolveFontStack(typography.fontFamily),
+                  fontWeight: typography.fontWeight,
+                  fontSize: `${scaledFontPx}px`,
+                  lineHeight: typography.lineHeight ?? 1.15,
+                  color: typography.textColor,
+                  textShadow: textShadowStyle,
+                }}
+              >
+                {exitGhost.text}
+              </span>
+            </div>
+          )}
           <div
             ref={fitInnerRef}
             className={`w-full max-w-full min-w-0 flex flex-col ${

@@ -1473,3 +1473,53 @@ html[data-gw-ui-mode="light"]
   text-overflow: ellipsis;
 }
 
+/* Text exit animations wired from typography.textExitAnimation */
+@keyframes ewExitFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes ewExitFadeDown {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(0, 22px, 0); }
+}
+@keyframes ewExitSlideLeft {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(-44px, 0, 0); }
+}
+@keyframes ewExitSlideRight {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(44px, 0, 0); }
+}
+@keyframes ewExitBlurOut {
+  from { opacity: 1; filter: blur(0px); transform: scale(1); }
+  to { opacity: 0; filter: blur(10px); transform: scale(1.03); }
+}
+@keyframes ewExitScaleOut {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.9); }
+}
+.ew-exit-fade_out {
+  animation: ewExitFadeOut var(--ew-exit-ms, 280ms) ease-out forwards;
+}
+.ew-exit-fade_down {
+  animation: ewExitFadeDown var(--ew-exit-ms, 300ms) ease-out forwards;
+}
+.ew-exit-slide_left {
+  animation: ewExitSlideLeft var(--ew-exit-ms, 300ms) ease-out forwards;
+}
+.ew-exit-slide_right {
+  animation: ewExitSlideRight var(--ew-exit-ms, 300ms) ease-out forwards;
+}
+.ew-exit-blur_out {
+  animation: ewExitBlurOut var(--ew-exit-ms, 320ms) ease-out forwards;
+}
+.ew-exit-scale_out {
+  animation: ewExitScaleOut var(--ew-exit-ms, 280ms) ease-out forwards;
+}
+
+/* Compositor GPU hint toggled by settings.media.hardwareAcceleration */
+html.gw-hw-accel video,
+html.gw-hw-accel [data-slide-safe-area="true"] {
+  transform: translateZ(0);
+  will-change: transform, opacity;
+}
